@@ -1,5 +1,7 @@
 package com.fitnessapp.core.domain.model
 
+import com.fitnessapp.core.domain.calc.ProgressionAdvice
+
 enum class MuscleGroup {
     CHEST, BACK, QUADS, HAMSTRINGS, GLUTES, SHOULDERS, BICEPS, TRICEPS, CORE, CALVES,
 }
@@ -22,6 +24,10 @@ data class WorkoutSession(
     val startedAt: Long,
     val endedAt: Long?,
     val note: String,
+    /** The program day name, e.g. "胸+三頭"; null for a free-form workout. */
+    val title: String? = null,
+    val programId: String? = null,
+    val programDayId: String? = null,
 ) {
     val isActive: Boolean get() = endedAt == null
 }
@@ -43,6 +49,10 @@ data class SessionExercise(
     val orderIndex: Int,
     val sets: List<LoggedSet>,
     val previousSets: List<LoggedSet>,
+    /** Suggestion to go up in weight, based on the sessions before this one. */
+    val advice: ProgressionAdvice? = null,
+    /** Best e1RM for this exercise before this session, for PR detection. */
+    val previousBestE1rm: Double = 0.0,
 )
 
 data class SessionDetail(
@@ -52,6 +62,7 @@ data class SessionDetail(
 
 data class SessionSummary(
     val id: String,
+    val title: String?,
     val startedAt: Long,
     val endedAt: Long?,
     val exerciseCount: Int,

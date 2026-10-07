@@ -5,6 +5,7 @@ import com.fitnessapp.core.domain.model.MuscleGroup
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 val MuscleGroup.label: String
@@ -53,4 +54,18 @@ fun formatDuration(totalSeconds: Long): String {
     val m = (s % 3600) / 60
     val sec = s % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** "今天" / "昨天" / "3 天前" relative to now, by calendar day. */
+fun formatDaysAgo(epochMillis: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val days = ChronoUnit.DAYS.between(
+        Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate(),
+        Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
+    )
+    return when {
+        days <= 0 -> "今天"
+        days == 1L -> "昨天"
+        else -> "$days 天前"
+    }
 }

@@ -42,7 +42,10 @@ import com.fitnessapp.ui.common.label
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExerciseLibraryScreen(viewModel: ExerciseLibraryViewModel = hiltViewModel()) {
+fun ExerciseLibraryScreen(
+    onOpenExercise: (String) -> Unit,
+    viewModel: ExerciseLibraryViewModel = hiltViewModel(),
+) {
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Exercise?>(null) }
@@ -58,7 +61,7 @@ fun ExerciseLibraryScreen(viewModel: ExerciseLibraryViewModel = hiltViewModel())
     ) { padding ->
         ExerciseList(
             exercises = exercises,
-            onClick = {},
+            onClick = { onOpenExercise(it.id) },
             onLongClick = { if (it.isCustom) pendingDelete = it },
             modifier = Modifier.padding(padding),
         )

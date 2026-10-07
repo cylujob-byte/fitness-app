@@ -19,7 +19,10 @@ data class ExerciseEntity(
     val deleted: Boolean = false,
 )
 
-@Entity(tableName = "workout_sessions")
+@Entity(
+    tableName = "workout_sessions",
+    indices = [Index("program_id")],
+)
 data class SessionEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "started_at") val startedAt: Long,
@@ -27,6 +30,9 @@ data class SessionEntity(
     val note: String,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+    val title: String? = null,
+    @ColumnInfo(name = "program_id") val programId: String? = null,
+    @ColumnInfo(name = "program_day_id") val programDayId: String? = null,
 )
 
 @Entity(
@@ -40,6 +46,51 @@ data class SessionExerciseEntity(
     @ColumnInfo(name = "order_index") val orderIndex: Int,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+)
+
+@Entity(tableName = "programs")
+data class ProgramEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "is_active") val isActive: Boolean,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
+@Entity(
+    tableName = "program_days",
+    indices = [Index("program_id")],
+)
+data class ProgramDayEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "program_id") val programId: String,
+    @ColumnInfo(name = "order_index") val orderIndex: Int,
+    val name: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+    @ColumnInfo(name = "is_shared", defaultValue = "0") val isShared: Boolean = false,
+)
+
+@Entity(
+    tableName = "pool_exercises",
+    indices = [Index("day_id")],
+)
+data class PoolExerciseEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "day_id") val dayId: String,
+    @ColumnInfo(name = "exercise_id") val exerciseId: String,
+    @ColumnInfo(name = "order_index") val orderIndex: Int,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
+data class HistorySetRow(
+    @ColumnInfo(name = "session_id") val sessionId: String,
+    @ColumnInfo(name = "started_at") val startedAt: Long,
+    @ColumnInfo(name = "weight_kg") val weightKg: Double,
+    val reps: Int,
+    val rpe: Double?,
 )
 
 @Entity(
@@ -66,9 +117,15 @@ data class SessionExerciseRow(
 
 data class SessionSummaryRow(
     val id: String,
+    val title: String?,
     @ColumnInfo(name = "started_at") val startedAt: Long,
     @ColumnInfo(name = "ended_at") val endedAt: Long?,
     @ColumnInfo(name = "exercise_count") val exerciseCount: Int,
     @ColumnInfo(name = "set_count") val setCount: Int,
     @ColumnInfo(name = "volume_kg") val volumeKg: Double,
+)
+
+data class DayLastTrainedRow(
+    @ColumnInfo(name = "day_id") val dayId: String,
+    @ColumnInfo(name = "started_at") val startedAt: Long,
 )

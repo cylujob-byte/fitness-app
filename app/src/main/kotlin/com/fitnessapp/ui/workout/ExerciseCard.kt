@@ -2,6 +2,7 @@ package com.fitnessapp.ui.workout
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -10,20 +11,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fitnessapp.core.domain.calc.E1rm
+import com.fitnessapp.core.domain.calc.ProgressionAdvice
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.ui.common.formatRpe
@@ -43,18 +49,28 @@ import kotlin.math.roundToInt
 @Composable
 fun ExerciseCard(
     sessionExercise: SessionExercise,
+    isFirst: Boolean,
+    isLast: Boolean,
     onLogSet: (Double, Int, Double?) -> Unit,
     onEditSet: (LoggedSet) -> Unit,
+    onOpenExercise: () -> Unit,
+    onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
     val exercise = sessionExercise.exercise
     val sets = sessionExercise.sets
     val previous = sessionExercise.previousSets
+    val advice = sessionExercise.advice
+    val prSetIds = remember(sets, sessionExercise.previousBestE1rm) {
+        prSetIds(sets, sessionExercise.previousBestE1rm)
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+    var adviceApplied by rememberSaveable(sessionExercise.id) { mutableStateOf(false) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).clickable(onClick = onOpenExercise)) {
                     Text(exercise.name, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${exercise.muscleGroup.label} · ${exercise.equipment.label}",
@@ -62,15 +78,44 @@ fun ExerciseCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "移除動作") }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "動作選項") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("上移") }, enabled = !isFirst, onClick = {
+                            menuOpen = false
+                            onMove(-1)
+                        })
+                        DropdownMenuItem(text = { Text("下移") }, enabled = !isLast, onClick = {
+                            menuOpen = false
+                            onMove(1)
+                        })
+                        DropdownMenuItem(text = { Text("查看紀錄") }, onClick = {
+                            menuOpen = false
+                            onOpenExercise()
+                        })
+                        DropdownMenuItem(text = { Text("移除動作") }, onClick = {
+                            menuOpen = false
+                            onRemove()
+                        })
+                    }
+                }
             }
 
             if (previous.isNotEmpty()) {
                 Text(
-                    "上次：" + previous.joinToString("、") { it.shortLabel() },
+                    "上次 ${previous.size} 組：" + previous.joinToString("、") { it.shortLabel() },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+                )
+            }
+
+            if (advice != null && sets.isEmpty()) {
+                AdviceRow(
+                    advice = advice,
+                    applied = adviceApplied,
+                    onApply = { adviceApplied = true },
+                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
                 )
             }
 
@@ -85,19 +130,68 @@ fun ExerciseCard(
                         formatWeight(set.weightKg),
                         "${set.reps}",
                         set.rpe?.let(::formatRpe) ?: "-",
-                        if (set.weightKg > 0) E1rm.estimate(set.weightKg, set.reps, set.rpe).roundToInt().toString() else "-",
+                        when {
+                            set.weightKg <= 0 -> "-"
+                            set.id in prSetIds -> "PR ${set.e1rm().roundToInt()}"
+                            else -> set.e1rm().roundToInt().toString()
+                        },
                     )
                 }
             }
 
             // Prefill with the last set from today, otherwise the matching set from last time.
+            // An applied increase replaces the weight for every set from here on.
             val reference = sets.lastOrNull() ?: previous.getOrNull(sets.size) ?: previous.lastOrNull()
+            val overrideWeight = advice?.suggestedKg?.takeIf { adviceApplied }
             SetInputRow(
-                key = "${sessionExercise.id}-${sets.size}",
+                key = "${sessionExercise.id}-${sets.size}-$adviceApplied",
                 initial = reference,
+                overrideWeight = overrideWeight?.takeIf { sets.isEmpty() || sets.last().weightKg < it },
                 onSubmit = onLogSet,
                 modifier = Modifier.padding(top = 8.dp, end = 8.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun AdviceRow(advice: ProgressionAdvice, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "建議加重到 ${formatWeight(advice.suggestedKg)} kg：最近 ${advice.sessions} 次 " +
+                    "${formatWeight(advice.currentKg)} kg 都穩定完成" +
+                    (advice.maxRpe?.let { "（RPE ≤ ${formatRpe(it)}）" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onApply, enabled = !applied) { Text(if (applied) "已套用" else "套用") }
+        }
+    }
+}
+
+private fun LoggedSet.e1rm(): Double = E1rm.estimate(weightKg, reps, rpe)
+
+/**
+ * Sets that beat the best e1RM from all earlier sessions and everything before them today.
+ * Nothing counts as a PR the first time an exercise is logged.
+ */
+private fun prSetIds(sets: List<LoggedSet>, previousBest: Double): Set<String> {
+    if (previousBest <= 0) return emptySet()
+    var best = previousBest
+    return buildSet {
+        for (set in sets) {
+            if (set.weightKg <= 0) continue
+            val e = set.e1rm()
+            if (e > best + 0.01) {
+                add(set.id)
+                best = e
+            }
         }
     }
 }
@@ -111,7 +205,14 @@ private fun SetRow(modifier: Modifier, header: Boolean, vararg cells: String) {
     val color = if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 0.dp)) {
         cells.forEachIndexed { i, text ->
-            Cell(text, weight = if (i == 0) 0.6f else 1f, style = style, color = color, bold = !header && i in 1..2)
+            val isPr = !header && text.startsWith("PR")
+            Cell(
+                text,
+                weight = if (i == 0) 0.6f else 1f,
+                style = style,
+                color = if (isPr) MaterialTheme.colorScheme.primary else color,
+                bold = isPr || (!header && i in 1..2),
+            )
         }
     }
 }
@@ -146,10 +247,11 @@ private fun parseSet(weight: String, reps: String, rpe: String): Triple<Double, 
 private fun SetInputRow(
     key: String,
     initial: LoggedSet?,
+    overrideWeight: Double?,
     onSubmit: (Double, Int, Double?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var weight by rememberSaveable(key) { mutableStateOf(initial?.let { formatWeight(it.weightKg) } ?: "") }
+    var weight by rememberSaveable(key) { mutableStateOf((overrideWeight ?: initial?.weightKg)?.let(::formatWeight) ?: "") }
     var reps by rememberSaveable(key) { mutableStateOf(initial?.reps?.toString() ?: "") }
     var rpe by rememberSaveable(key) { mutableStateOf(initial?.rpe?.let(::formatRpe) ?: "") }
     val parsed = parseSet(weight, reps, rpe)

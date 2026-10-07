@@ -25,14 +25,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionSummary
+import com.fitnessapp.ui.common.formatDaysAgo
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
 import com.fitnessapp.ui.common.formatTime
@@ -56,30 +60,12 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                val active = state.activeSession
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            if (active != null) "訓練進行中" else "準備好了嗎？",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (active != null) {
-                            Text("開始於 ${formatTime(active.startedAt)}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { viewModel.startWorkout(onOpenWorkout) },
-                            enabled = !state.loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Text(if (active != null) "繼續訓練" else "開始訓練")
-                        }
-                    }
-                }
+                TodayCard(
+                    state = state,
+                    onContinue = { onOpenWorkout(it) },
+                    onOpenDay = { viewModel.startDayWorkout(it, onOpenWorkout) },
+                    onStartFree = { viewModel.startFreeWorkout(onOpenWorkout) },
+                )
             }
 
             item {
@@ -104,10 +90,81 @@ fun HomeScreen(
 }
 
 @Composable
+private fun TodayCard(
+    state: HomeUiState,
+    onContinue: (String) -> Unit,
+    onOpenDay: (ProgramDay) -> Unit,
+    onStartFree: () -> Unit,
+) {
+    val active = state.activeSession
+    val program = state.program
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            when {
+                active != null -> {
+                    Text("訓練進行中", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        listOfNotNull(active.title, "開始於 ${formatTime(active.startedAt)}").joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { onContinue(active.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Text("繼續訓練")
+                    }
+                }
+
+                program != null && program.trainingDays.isNotEmpty() -> {
+                    Text("今天要練哪一天？", style = MaterialTheme.typography.titleMedium)
+                    Text(program.name, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    program.trainingDays.forEach { day ->
+                        Card(
+                            onClick = { onOpenDay(day) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(day.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Text(
+                                    state.lastTrained[day.id]?.let { "上次：${formatDaysAgo(it)}" } ?: "還沒練過",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = onStartFree, modifier = Modifier.fillMaxWidth()) { Text("自由訓練（不使用課表）") }
+                }
+
+                else -> {
+                    Text("準備好了嗎？", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "到「課表」建立你的分化，例如胸+三頭／背+二頭／肩／腿，之後每次從這裡挑今天要練的那一天。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onStartFree, enabled = !state.loading, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Text("開始自由訓練")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SessionSummaryCard(summary: SessionSummary, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp)) {
             Text(formatDateTime(summary.startedAt), style = MaterialTheme.typography.titleSmall)
+            summary.title?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 summary.endedAt?.let {

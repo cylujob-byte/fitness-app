@@ -2,15 +2,15 @@ package com.fitnessapp.ui.workout
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,26 +36,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
+import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
-import com.fitnessapp.ui.exercises.ExerciseList
 import kotlinx.coroutines.delay
 
 @Composable
 fun WorkoutScreen(
     onBack: () -> Unit,
+    onOpenExercise: (String) -> Unit,
     viewModel: WorkoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
+    val pools by viewModel.pools.collectAsStateWithLifecycle()
     val restState by viewModel.restTimerState.collectAsStateWithLifecycle()
 
     when (val s = state) {
@@ -66,9 +66,11 @@ fun WorkoutScreen(
         is WorkoutUiState.Ready -> WorkoutContent(
             detail = s.detail,
             exercises = exercises,
+            pools = pools,
             restState = restState,
             viewModel = viewModel,
             onBack = onBack,
+            onOpenExercise = onOpenExercise,
         )
     }
 }
@@ -78,12 +80,15 @@ fun WorkoutScreen(
 private fun WorkoutContent(
     detail: SessionDetail,
     exercises: List<Exercise>,
+    pools: List<ProgramDay>?,
     restState: RestTimer.State?,
     viewModel: WorkoutViewModel,
     onBack: () -> Unit,
+    onOpenExercise: (String) -> Unit,
 ) {
     val session = detail.session
-    var showPicker by rememberSaveable { mutableStateOf(false) }
+    // An empty, in-progress workout opens straight on the picker so the first exercise is one tap away.
+    var showPicker by rememberSaveable { mutableStateOf(session.isActive && detail.exercises.isEmpty()) }
     var showFinish by rememberSaveable { mutableStateOf(false) }
     var showDiscard by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -102,10 +107,19 @@ private fun WorkoutContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        if (session.isActive) "訓練中 · ${formatDuration(elapsedSeconds)}"
-                        else formatDateTime(session.startedAt)
-                    )
+                    Column {
+                        Text(
+                            if (session.isActive) "訓練中 · ${formatDuration(elapsedSeconds)}"
+                            else formatDateTime(session.startedAt)
+                        )
+                        session.title?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -165,11 +179,15 @@ private fun WorkoutContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(detail.exercises, key = { it.id }) { sessionExercise ->
+                itemsIndexed(detail.exercises, key = { _, se -> se.id }) { index, sessionExercise ->
                     ExerciseCard(
                         sessionExercise = sessionExercise,
+                        isFirst = index == 0,
+                        isLast = index == detail.exercises.lastIndex,
+                        onMove = { viewModel.moveExercise(sessionExercise.id, it) },
                         onLogSet = { w, r, rpe -> viewModel.logSet(sessionExercise.id, w, r, rpe) },
                         onEditSet = { editing = it },
+                        onOpenExercise = { onOpenExercise(sessionExercise.exercise.id) },
                         onRemove = {
                             if (sessionExercise.sets.isEmpty()) viewModel.removeExercise(sessionExercise.id)
                             else pendingRemove = sessionExercise
@@ -180,34 +198,17 @@ private fun WorkoutContent(
         }
     }
 
-    if (showPicker) {
-        Dialog(
-            onDismissRequest = { showPicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("選擇動作") },
-                        navigationIcon = {
-                            IconButton(onClick = { showPicker = false }) {
-                                Icon(Icons.Filled.Close, contentDescription = "關閉")
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                ExerciseList(
-                    exercises = exercises,
-                    onClick = {
-                        viewModel.addExercise(it)
-                        showPicker = false
-                    },
-                    modifier = Modifier.padding(padding),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                )
-            }
-        }
+    if (showPicker && pools != null) {
+        PoolPickerDialog(
+            pools = pools,
+            addedExerciseIds = detail.exercises.map { it.exercise.id }.toSet(),
+            library = exercises,
+            onPick = {
+                viewModel.addExercise(it)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false },
+        )
     }
 
     if (showFinish) {

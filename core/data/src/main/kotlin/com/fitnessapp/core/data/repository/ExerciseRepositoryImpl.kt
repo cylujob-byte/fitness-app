@@ -38,9 +38,8 @@ internal class ExerciseRepositoryImpl @Inject constructor(
     }
 
     override suspend fun ensureSeeded() {
-        if (dao.builtInCount() > 0) return
         val now = System.currentTimeMillis()
-        dao.upsert(
+        dao.insertMissing(
             defaultExercises.map {
                 ExerciseEntity(
                     id = it.id,

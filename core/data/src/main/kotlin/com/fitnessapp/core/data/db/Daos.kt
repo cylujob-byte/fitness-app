@@ -1,6 +1,8 @@
 package com.fitnessapp.core.data.db
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -10,8 +12,13 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises WHERE deleted = 0 ORDER BY name")
     fun observeAll(): Flow<List<ExerciseEntity>>
 
-    @Query("SELECT COUNT(*) FROM exercises WHERE is_custom = 0")
-    suspend fun builtInCount(): Int
+    /** Includes deleted rows, so programs and history can still show exercises that were removed later. */
+    @Query("SELECT * FROM exercises")
+    fun observeAllIncludingDeleted(): Flow<List<ExerciseEntity>>
+
+    /** Inserts rows whose ID doesn't exist yet; existing rows are left untouched. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(exercises: List<ExerciseEntity>)
 
     @Upsert
     suspend fun upsert(exercises: List<ExerciseEntity>)
@@ -24,9 +31,11 @@ interface ExerciseDao {
 interface SessionDao {
     @Query(
         """
-        SELECT s.id, s.started_at, s.ended_at,
+        SELECT s.id, s.title, s.started_at, s.ended_at,
             (SELECT COUNT(*) FROM session_exercises se
-                WHERE se.session_id = s.id AND se.deleted = 0) AS exercise_count,
+                WHERE se.session_id = s.id AND se.deleted = 0
+                  AND EXISTS (SELECT 1 FROM logged_sets ls
+                      WHERE ls.session_exercise_id = se.id AND ls.deleted = 0)) AS exercise_count,
             (SELECT COUNT(*) FROM logged_sets ls
                 JOIN session_exercises se ON ls.session_exercise_id = se.id
                 WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0) AS set_count,
@@ -52,6 +61,16 @@ interface SessionDao {
     @Upsert
     suspend fun upsert(session: SessionEntity)
 
+    @Query(
+        """
+        SELECT program_day_id AS day_id, MAX(started_at) AS started_at
+        FROM workout_sessions
+        WHERE deleted = 0 AND program_day_id IS NOT NULL
+        GROUP BY program_day_id
+        """
+    )
+    fun observeLastTrainedByDay(): Flow<List<DayLastTrainedRow>>
+
     @Query("UPDATE workout_sessions SET ended_at = :endedAt, updated_at = :endedAt WHERE id = :id")
     suspend fun finish(id: String, endedAt: Long)
 
@@ -72,8 +91,17 @@ interface SessionExerciseDao {
     )
     fun observeForSession(sessionId: String): Flow<List<SessionExerciseRow>>
 
+    @Query("SELECT * FROM session_exercises WHERE session_id = :sessionId AND deleted = 0 ORDER BY order_index")
+    suspend fun getForSession(sessionId: String): List<SessionExerciseEntity>
+
+    @Query("SELECT * FROM session_exercises WHERE id = :id")
+    suspend fun get(id: String): SessionExerciseEntity?
+
     @Query("SELECT COALESCE(MAX(order_index), -1) FROM session_exercises WHERE session_id = :sessionId AND deleted = 0")
     suspend fun maxOrder(sessionId: String): Int
+
+    @Query("UPDATE session_exercises SET order_index = :orderIndex, updated_at = :now WHERE id = :id")
+    suspend fun setOrder(id: String, orderIndex: Int, now: Long)
 
     @Upsert
     suspend fun upsert(entity: SessionExerciseEntity)
@@ -114,6 +142,30 @@ interface LoggedSetDao {
     )
     suspend fun previousSetsFor(exerciseId: String, before: Long): List<LoggedSetEntity>
 
+    @Query(
+        """
+        SELECT s.id AS session_id, s.started_at, ls.weight_kg, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        JOIN workout_sessions s ON s.id = se.session_id
+        WHERE se.exercise_id = :exerciseId AND ls.deleted = 0 AND se.deleted = 0 AND s.deleted = 0
+        ORDER BY s.started_at, se.order_index, ls.order_index
+        """
+    )
+    fun observeHistory(exerciseId: String): Flow<List<HistorySetRow>>
+
+    @Query(
+        """
+        SELECT s.id AS session_id, s.started_at, ls.weight_kg, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        JOIN workout_sessions s ON s.id = se.session_id
+        WHERE se.exercise_id = :exerciseId AND s.started_at < :before
+          AND ls.deleted = 0 AND se.deleted = 0 AND s.deleted = 0
+        """
+    )
+    suspend fun historyBefore(exerciseId: String, before: Long): List<HistorySetRow>
+
     @Query("SELECT COALESCE(MAX(order_index), -1) FROM logged_sets WHERE session_exercise_id = :sessionExerciseId AND deleted = 0")
     suspend fun maxOrder(sessionExerciseId: String): Int
 
@@ -125,4 +177,59 @@ interface LoggedSetDao {
 
     @Query("UPDATE logged_sets SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+}
+
+@Dao
+interface ProgramDao {
+    @Query("SELECT * FROM programs WHERE deleted = 0 ORDER BY is_active DESC, created_at DESC")
+    fun observePrograms(): Flow<List<ProgramEntity>>
+
+    @Query("SELECT * FROM program_days WHERE deleted = 0 ORDER BY is_shared, order_index")
+    fun observeDays(): Flow<List<ProgramDayEntity>>
+
+    @Query("SELECT * FROM pool_exercises WHERE deleted = 0 ORDER BY order_index")
+    fun observePool(): Flow<List<PoolExerciseEntity>>
+
+    @Upsert
+    suspend fun upsertProgram(program: ProgramEntity)
+
+    @Upsert
+    suspend fun upsertDays(days: List<ProgramDayEntity>)
+
+    @Upsert
+    suspend fun upsertPool(items: List<PoolExerciseEntity>)
+
+    @Query("UPDATE programs SET name = :name, updated_at = :now WHERE id = :id")
+    suspend fun renameProgram(id: String, name: String, now: Long)
+
+    @Query("SELECT COUNT(*) FROM programs WHERE is_active = 1 AND deleted = 0")
+    suspend fun countActive(): Int
+
+    /** Only one program is active at a time. */
+    @Query("UPDATE programs SET is_active = (id = :id), updated_at = :now WHERE deleted = 0 AND (is_active = 1 OR id = :id)")
+    suspend fun activateOnly(id: String, now: Long)
+
+    @Query("UPDATE programs SET is_active = 0, updated_at = :now WHERE id = :id")
+    suspend fun deactivate(id: String, now: Long)
+
+    @Query("UPDATE programs SET deleted = 1, is_active = 0, updated_at = :now WHERE id = :id")
+    suspend fun softDeleteProgram(id: String, now: Long)
+
+    @Query("SELECT COALESCE(MAX(order_index), -1) FROM program_days WHERE program_id = :programId AND deleted = 0")
+    suspend fun maxDayOrder(programId: String): Int
+
+    @Query("UPDATE program_days SET name = :name, updated_at = :now WHERE id = :id")
+    suspend fun renameDay(id: String, name: String, now: Long)
+
+    @Query("UPDATE program_days SET deleted = 1, updated_at = :now WHERE id = :id")
+    suspend fun softDeleteDay(id: String, now: Long)
+
+    @Query("SELECT COALESCE(MAX(order_index), -1) FROM pool_exercises WHERE day_id = :dayId AND deleted = 0")
+    suspend fun maxPoolOrder(dayId: String): Int
+
+    @Query("SELECT COUNT(*) FROM pool_exercises WHERE day_id = :dayId AND exercise_id = :exerciseId AND deleted = 0")
+    suspend fun countInPool(dayId: String, exerciseId: String): Int
+
+    @Query("UPDATE pool_exercises SET deleted = 1, updated_at = :now WHERE id = :id")
+    suspend fun softDeletePoolExercise(id: String, now: Long)
 }

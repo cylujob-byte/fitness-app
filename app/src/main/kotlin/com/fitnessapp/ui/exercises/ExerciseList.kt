@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,8 @@ fun ExerciseList(
     modifier: Modifier = Modifier,
     onLongClick: ((Exercise) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
+    /** When set, each row shows a checkbox reflecting membership in this set. */
+    selectedIds: Set<String>? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val grouped = remember(exercises, query) {
@@ -80,6 +83,9 @@ fun ExerciseList(
                         headlineContent = { Text(exercise.name) },
                         supportingContent = {
                             Text(exercise.equipment.label + if (exercise.isCustom) " · 自訂" else "")
+                        },
+                        trailingContent = selectedIds?.let { ids ->
+                            { Checkbox(checked = exercise.id in ids, onCheckedChange = null) }
                         },
                         modifier = Modifier.combinedClickable(
                             onClick = { onClick(exercise) },

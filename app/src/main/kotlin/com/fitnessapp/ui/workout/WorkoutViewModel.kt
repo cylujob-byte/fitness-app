@@ -6,13 +6,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
+import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.repository.ExerciseRepository
+import com.fitnessapp.core.domain.repository.ProgramRepository
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import com.fitnessapp.ui.navigation.WorkoutRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +33,7 @@ class WorkoutViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val workoutRepository: WorkoutRepository,
     exerciseRepository: ExerciseRepository,
+    programRepository: ProgramRepository,
     private val restTimer: RestTimer,
 ) : ViewModel() {
 
@@ -41,11 +46,27 @@ class WorkoutViewModel @Inject constructor(
     val exercises: StateFlow<List<Exercise>> = exerciseRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * The session's program day pool followed by its program's shared pools; empty for a free
+     * workout, null while loading.
+     */
+    val pools: StateFlow<List<ProgramDay>?> = combine(
+        workoutRepository.observeSessionDetail(sessionId).map { it?.session?.programDayId }.distinctUntilChanged(),
+        programRepository.observePrograms(),
+    ) { dayId, programs ->
+        if (dayId == null) return@combine emptyList<ProgramDay>()
+        val program = programs.firstOrNull { p -> p.days.any { it.id == dayId } } ?: return@combine emptyList<ProgramDay>()
+        program.days.filter { it.id == dayId } + program.sharedPools
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val restTimerState: StateFlow<RestTimer.State?> = restTimer.state
 
     fun addExercise(exercise: Exercise) = launch { workoutRepository.addExercise(sessionId, exercise.id) }
 
     fun removeExercise(sessionExerciseId: String) = launch { workoutRepository.removeSessionExercise(sessionExerciseId) }
+
+    fun moveExercise(sessionExerciseId: String, delta: Int) =
+        launch { workoutRepository.moveSessionExercise(sessionExerciseId, delta) }
 
     fun logSet(sessionExerciseId: String, weightKg: Double, reps: Int, rpe: Double?) = launch {
         workoutRepository.addSet(sessionExerciseId, weightKg, reps, rpe)

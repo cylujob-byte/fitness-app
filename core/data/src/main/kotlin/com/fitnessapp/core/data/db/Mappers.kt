@@ -1,5 +1,6 @@
 package com.fitnessapp.core.data.db
 
+import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
@@ -20,6 +21,9 @@ internal fun SessionEntity.toDomain() = WorkoutSession(
     startedAt = startedAt,
     endedAt = endedAt,
     note = note,
+    title = title,
+    programId = programId,
+    programDayId = programDayId,
 )
 
 internal fun LoggedSetEntity.toDomain() = LoggedSet(
@@ -34,9 +38,18 @@ internal fun LoggedSetEntity.toDomain() = LoggedSet(
 
 internal fun SessionSummaryRow.toDomain() = SessionSummary(
     id = id,
+    title = title,
     startedAt = startedAt,
     endedAt = endedAt,
     exerciseCount = exerciseCount,
     setCount = setCount,
     volumeKg = volumeKg,
+)
+
+internal fun HistorySetRow.toDomain() = HistorySet(
+    sessionId = sessionId,
+    sessionStartedAt = startedAt,
+    weightKg = weightKg,
+    reps = reps,
+    rpe = rpe,
 )

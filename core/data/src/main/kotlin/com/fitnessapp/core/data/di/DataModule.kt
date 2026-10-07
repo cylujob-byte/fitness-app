@@ -5,8 +5,10 @@ import androidx.room.Room
 import com.fitnessapp.core.data.db.ExerciseDao
 import com.fitnessapp.core.data.db.FitnessDatabase
 import com.fitnessapp.core.data.repository.ExerciseRepositoryImpl
+import com.fitnessapp.core.data.repository.ProgramRepositoryImpl
 import com.fitnessapp.core.data.repository.WorkoutRepositoryImpl
 import com.fitnessapp.core.domain.repository.ExerciseRepository
+import com.fitnessapp.core.domain.repository.ProgramRepository
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import dagger.Binds
 import dagger.Module
@@ -40,4 +42,8 @@ internal abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindWorkoutRepository(impl: WorkoutRepositoryImpl): WorkoutRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProgramRepository(impl: ProgramRepositoryImpl): ProgramRepository
 }

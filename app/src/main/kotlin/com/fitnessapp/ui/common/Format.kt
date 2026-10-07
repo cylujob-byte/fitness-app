@@ -1,0 +1,56 @@
+package com.fitnessapp.ui.common
+
+import com.fitnessapp.core.domain.model.Equipment
+import com.fitnessapp.core.domain.model.MuscleGroup
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+val MuscleGroup.label: String
+    get() = when (this) {
+        MuscleGroup.CHEST -> "胸"
+        MuscleGroup.BACK -> "背"
+        MuscleGroup.QUADS -> "股四頭"
+        MuscleGroup.HAMSTRINGS -> "腿後"
+        MuscleGroup.GLUTES -> "臀"
+        MuscleGroup.SHOULDERS -> "肩"
+        MuscleGroup.BICEPS -> "二頭"
+        MuscleGroup.TRICEPS -> "三頭"
+        MuscleGroup.CORE -> "核心"
+        MuscleGroup.CALVES -> "小腿"
+    }
+
+val Equipment.label: String
+    get() = when (this) {
+        Equipment.BARBELL -> "槓鈴"
+        Equipment.DUMBBELL -> "啞鈴"
+        Equipment.MACHINE -> "機械"
+        Equipment.CABLE -> "滑輪"
+        Equipment.BODYWEIGHT -> "自體重"
+        Equipment.OTHER -> "其他"
+    }
+
+/** 100.0 -> "100", 102.5 -> "102.5" */
+fun formatWeight(kg: Double): String =
+    if (kg % 1.0 == 0.0) kg.toLong().toString() else "%.2f".format(Locale.US, kg).trimEnd('0').trimEnd('.')
+
+fun formatRpe(rpe: Double): String = formatWeight(rpe)
+
+private val dateTimeFormatter = DateTimeFormatter.ofPattern("M月d日 (E) HH:mm", Locale.TAIWAN)
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.TAIWAN)
+
+fun formatDateTime(epochMillis: Long): String =
+    dateTimeFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+
+fun formatTime(epochMillis: Long): String =
+    timeFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+
+/** 75 -> "1:15", 3725 -> "1:02:05" */
+fun formatDuration(totalSeconds: Long): String {
+    val s = totalSeconds.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}

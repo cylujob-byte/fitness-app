@@ -1,0 +1,273 @@
+package com.fitnessapp.ui.workout
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitnessapp.core.domain.model.Exercise
+import com.fitnessapp.core.domain.model.LoggedSet
+import com.fitnessapp.core.domain.model.SessionDetail
+import com.fitnessapp.core.domain.model.SessionExercise
+import com.fitnessapp.ui.common.formatDateTime
+import com.fitnessapp.ui.common.formatDuration
+import com.fitnessapp.ui.exercises.ExerciseList
+import kotlinx.coroutines.delay
+
+@Composable
+fun WorkoutScreen(
+    onBack: () -> Unit,
+    viewModel: WorkoutViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val exercises by viewModel.exercises.collectAsStateWithLifecycle()
+    val restState by viewModel.restTimerState.collectAsStateWithLifecycle()
+
+    when (val s = state) {
+        WorkoutUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        WorkoutUiState.NotFound -> LaunchedEffect(Unit) { onBack() }
+        is WorkoutUiState.Ready -> WorkoutContent(
+            detail = s.detail,
+            exercises = exercises,
+            restState = restState,
+            viewModel = viewModel,
+            onBack = onBack,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkoutContent(
+    detail: SessionDetail,
+    exercises: List<Exercise>,
+    restState: RestTimer.State?,
+    viewModel: WorkoutViewModel,
+    onBack: () -> Unit,
+) {
+    val session = detail.session
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var showFinish by rememberSaveable { mutableStateOf(false) }
+    var showDiscard by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LoggedSet?>(null) }
+    var pendingRemove by remember { mutableStateOf<SessionExercise?>(null) }
+
+    val elapsedSeconds by produceState(0L, session.startedAt, session.endedAt) {
+        while (true) {
+            value = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt) / 1000
+            if (session.endedAt != null) break
+            delay(1_000)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        if (session.isActive) "訓練中 · ${formatDuration(elapsedSeconds)}"
+                        else formatDateTime(session.startedAt)
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (session.isActive) {
+                        TextButton(onClick = { showFinish = true }) { Text("完成") }
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("刪除這次訓練") },
+                                onClick = {
+                                    menuOpen = false
+                                    showDiscard = true
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (restState == null) {
+                ExtendedFloatingActionButton(
+                    onClick = { showPicker = true },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("新增動作") },
+                )
+            }
+        },
+        bottomBar = {
+            restState?.let {
+                RestTimerBar(
+                    state = it,
+                    onAdjust = viewModel::adjustRest,
+                    onSkip = viewModel::skipRest,
+                )
+            }
+        },
+    ) { padding ->
+        if (detail.exercises.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text(
+                    "點右下角「新增動作」開始記錄",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(detail.exercises, key = { it.id }) { sessionExercise ->
+                    ExerciseCard(
+                        sessionExercise = sessionExercise,
+                        onLogSet = { w, r, rpe -> viewModel.logSet(sessionExercise.id, w, r, rpe) },
+                        onEditSet = { editing = it },
+                        onRemove = {
+                            if (sessionExercise.sets.isEmpty()) viewModel.removeExercise(sessionExercise.id)
+                            else pendingRemove = sessionExercise
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        Dialog(
+            onDismissRequest = { showPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("選擇動作") },
+                        navigationIcon = {
+                            IconButton(onClick = { showPicker = false }) {
+                                Icon(Icons.Filled.Close, contentDescription = "關閉")
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                ExerciseList(
+                    exercises = exercises,
+                    onClick = {
+                        viewModel.addExercise(it)
+                        showPicker = false
+                    },
+                    modifier = Modifier.padding(padding),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                )
+            }
+        }
+    }
+
+    if (showFinish) {
+        val hasSets = detail.exercises.any { it.sets.isNotEmpty() }
+        AlertDialog(
+            onDismissRequest = { showFinish = false },
+            title = { Text(if (hasSets) "完成訓練？" else "沒有記錄任何組") },
+            text = { Text(if (hasSets) "訓練時間 ${formatDuration(elapsedSeconds)}" else "要直接捨棄這次訓練嗎？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showFinish = false
+                    if (hasSets) viewModel.finish(onBack) else viewModel.discard(onBack)
+                }) { Text(if (hasSets) "完成" else "捨棄") }
+            },
+            dismissButton = { TextButton(onClick = { showFinish = false }) { Text("繼續訓練") } },
+        )
+    }
+
+    if (showDiscard) {
+        AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text("刪除這次訓練？") },
+            text = { Text("所有記錄的組數都會被刪除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscard = false
+                    viewModel.discard(onBack)
+                }) { Text("刪除") }
+            },
+            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text("取消") } },
+        )
+    }
+
+    pendingRemove?.let { se ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("移除「${se.exercise.name}」？") },
+            text = { Text("已記錄的 ${se.sets.size} 組會一併移除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeExercise(se.id)
+                    pendingRemove = null
+                }) { Text("移除") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("取消") } },
+        )
+    }
+
+    editing?.let { set ->
+        EditSetDialog(
+            set = set,
+            onDismiss = { editing = null },
+            onSave = { w, r, rpe ->
+                viewModel.updateSet(set, w, r, rpe)
+                editing = null
+            },
+            onDelete = {
+                viewModel.deleteSet(set)
+                editing = null
+            },
+        )
+    }
+}

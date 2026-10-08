@@ -29,6 +29,25 @@ object Loads {
         LoadMode.WEIGHT -> ProgressionAdvisor.incrementFor(equipment, unit)
     }
 
+    /** One step heavier; null when the equipment has no step (bodyweight). */
+    fun stepUp(load: Load, equipment: Equipment): Load? {
+        val step = step(load.mode, load.unit, equipment) ?: return null
+        val next = load.value + step
+        return load.withValue(next)
+    }
+
+    /** One step lighter; null when there's nothing lighter (level 1, an empty bar, no step). */
+    fun stepDown(load: Load, equipment: Equipment): Load? {
+        val step = step(load.mode, load.unit, equipment) ?: return null
+        val next = load.value - step
+        val min = when (load.mode) {
+            LoadMode.LEVEL -> 1.0
+            LoadMode.PLATES -> 0.0
+            LoadMode.WEIGHT -> step
+        }
+        return if (next < min) null else load.withValue(next)
+    }
+
     /**
      * [load] made about [factor] lighter and rounded to the equipment's step, always strictly
      * lighter: one level down, or the total scaled with the plates rounded per side.

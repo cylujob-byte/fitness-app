@@ -205,7 +205,7 @@ private fun WorkoutContent(
                         reduceWeights = readiness?.reduceWeights == true,
                         suppressAdvice = readiness?.suppressAdvice == true,
                         onMove = { viewModel.moveExercise(sessionExercise.id, it) },
-                        onLogSet = { v, unit, r, rpe -> viewModel.logSet(sessionExercise.id, v, unit, r, rpe) },
+                        onLogSet = { v, unit, r, rpe, warmup -> viewModel.logSet(sessionExercise.id, v, unit, r, rpe, warmup) },
                         onChangeSetup = { viewModel.changeSetup(sessionExercise.id, it) },
                         onEditSetup = { editingSetup = SetupEdit(sessionExercise, it) },
                         onEditSet = { editing = it },
@@ -307,8 +307,8 @@ private fun WorkoutContent(
             set = set,
             maxLevel = detail.exercises.firstOrNull { se -> se.sets.any { it.id == set.id } }?.setup?.maxLevel,
             onDismiss = { editing = null },
-            onSave = { v, unit, r, rpe ->
-                viewModel.updateSet(set, v, unit, r, rpe)
+            onSave = { v, unit, r, rpe, warmup ->
+                viewModel.updateSet(set, v, unit, r, rpe, warmup)
                 editing = null
             },
             onDelete = {

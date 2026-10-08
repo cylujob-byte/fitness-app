@@ -4,20 +4,26 @@ import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.Load
 import com.fitnessapp.core.domain.model.WeightUnit
 
-/** Suggests going up once the current load has been handled consistently. */
+/** Suggests the next session's load from how the last sessions went against the rep range. */
 data class ProgressionAdvice(
+    val kind: Kind,
     val current: Load,
     val suggested: Load,
-    /** How many recent sessions in a row used [current] as the top load. */
+    /** How many recent sessions the advice is based on. */
     val sessions: Int,
-    /** Highest RPE logged at [current] in those sessions, or null when RPE wasn't logged. */
-    val maxRpe: Double?,
-)
+) {
+    enum class Kind { INCREASE, DECREASE }
+}
 
+/**
+ * Double progression: stay at a load until every working set reaches [REP_MAX], then go up a
+ * step; drop a step when the load no longer allows [REP_MIN].
+ */
 object ProgressionAdvisor {
 
+    const val REP_MIN = 8
+    const val REP_MAX = 12
     const val SESSIONS_REQUIRED = 2
-    const val MAX_RPE = 8.5
 
     fun incrementFor(equipment: Equipment, unit: WeightUnit = WeightUnit.KG): Double? = when (unit) {
         WeightUnit.KG -> when (equipment) {
@@ -36,10 +42,11 @@ object ProgressionAdvisor {
     }
 
     /**
-     * [history] is every earlier set of one exercise on one setup. Advises one step up when the
-     * last [SESSIONS_REQUIRED] sessions all topped out at the same load, total reps at that load
-     * did not go down from one session to the next, and no set at that load exceeded [MAX_RPE].
-     * The suggestion keeps the unit and mode of the latest top set.
+     * [history] is every earlier working set (no warm-ups) of one exercise on one setup.
+     * - Increase when the last [SESSIONS_REQUIRED] sessions topped out at the same load and
+     *   every set at that load reached [REP_MAX].
+     * - Decrease when no set at the top load of the last session reached [REP_MIN].
+     * Suggestions keep the unit and mode of the latest top set.
      */
     fun advise(history: List<HistorySet>, equipment: Equipment): ProgressionAdvice? {
         val recent = history
@@ -47,26 +54,22 @@ object ProgressionAdvisor {
             .values
             .sortedByDescending { it.first().sessionStartedAt }
             .take(SESSIONS_REQUIRED)
-        if (recent.size < SESSIONS_REQUIRED) return null
+        val latest = recent.firstOrNull() ?: return null
 
-        val top = recent.first().maxBy { it.load.comparable }.load
+        val top = latest.maxBy { it.load.comparable }.load
         if (top.comparable <= 0.0) return null
+
+        val latestAtTop = latest.filter { it.load.sameAs(top) }
+        if (latestAtTop.all { it.reps < REP_MIN }) {
+            val lower = Loads.stepDown(top, equipment) ?: return null
+            return ProgressionAdvice(ProgressionAdvice.Kind.DECREASE, top, lower, 1)
+        }
+
+        if (recent.size < SESSIONS_REQUIRED) return null
         if (recent.any { s -> !s.maxBy { it.load.comparable }.load.sameAs(top) }) return null
-        val step = Loads.step(top.mode, top.unit, equipment) ?: return null
-
-        val atTop = recent.map { s -> s.filter { it.load.sameAs(top) } }
-        // Oldest first: each session must match or beat the one before it.
-        val totals = atTop.map { s -> s.sumOf { it.reps } }.reversed()
-        if (totals.zipWithNext().any { (before, after) -> after < before }) return null
-
-        val maxRpe = atTop.flatten().mapNotNull { it.rpe }.maxOrNull()
-        if (maxRpe != null && maxRpe > MAX_RPE) return null
-
-        return ProgressionAdvice(
-            current = top,
-            suggested = top.withValue(top.value + step),
-            sessions = recent.size,
-            maxRpe = maxRpe,
-        )
+        val allReachedMax = recent.all { s -> s.filter { it.load.sameAs(top) }.all { it.reps >= REP_MAX } }
+        if (!allReachedMax) return null
+        val higher = Loads.stepUp(top, equipment) ?: return null
+        return ProgressionAdvice(ProgressionAdvice.Kind.INCREASE, top, higher, recent.size)
     }
 }

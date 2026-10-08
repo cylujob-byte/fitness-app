@@ -106,14 +106,14 @@ class WorkoutViewModel @Inject constructor(
     fun moveExercise(sessionExerciseId: String, delta: Int) =
         launch { workoutRepository.moveSessionExercise(sessionExerciseId, delta) }
 
-    fun logSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) = launch {
-        workoutRepository.addSet(sessionExerciseId, value, unit, reps, rpe)
+    fun logSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) = launch {
+        workoutRepository.addSet(sessionExerciseId, value, unit, reps, rpe, isWarmup)
         val active = (uiState.value as? WorkoutUiState.Ready)?.detail?.session?.isActive == true
         if (active) restTimer.start(RestTimer.DEFAULT_REST_SECONDS)
     }
 
-    fun updateSet(set: LoggedSet, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) =
-        launch { workoutRepository.updateSet(set.id, value, unit, reps, rpe) }
+    fun updateSet(set: LoggedSet, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) =
+        launch { workoutRepository.updateSet(set.id, value, unit, reps, rpe, isWarmup) }
 
     fun changeSetup(sessionExerciseId: String, setup: EquipmentSetup) =
         launch { workoutRepository.changeSetup(sessionExerciseId, setup.id) }

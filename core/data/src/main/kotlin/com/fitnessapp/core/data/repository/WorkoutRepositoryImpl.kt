@@ -188,7 +188,14 @@ internal class WorkoutRepositoryImpl @Inject constructor(
         sessionExerciseDao.softDelete(sessionExerciseId, now())
     }
 
-    override suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) {
+    override suspend fun addSet(
+        sessionExerciseId: String,
+        value: Double,
+        unit: WeightUnit,
+        reps: Int,
+        rpe: Double?,
+        isWarmup: Boolean,
+    ) {
         db.withTransaction {
             val now = now()
             val sessionExercise = sessionExerciseDao.get(sessionExerciseId) ?: return@withTransaction
@@ -208,18 +215,19 @@ internal class WorkoutRepositoryImpl @Inject constructor(
                     loadMode = load.mode.name,
                     loadValue = load.value,
                     loadUnit = load.unit.name,
+                    isWarmup = isWarmup,
                 )
             )
         }
     }
 
-    override suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) {
+    override suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) {
         db.withTransaction {
             // Keep the mode and base weight the set was logged with.
             val old = setDao.get(setId)?.toDomain() ?: return@withTransaction
             val newUnit = if (old.load.mode == LoadMode.LEVEL) old.load.unit else unit
             val load = Load.of(old.load.mode, value, newUnit, old.load.baseKg)
-            setDao.update(setId, load.totalKg, load.value, load.unit.name, reps, rpe, now())
+            setDao.update(setId, load.totalKg, load.value, load.unit.name, reps, rpe, isWarmup, now())
         }
     }
 

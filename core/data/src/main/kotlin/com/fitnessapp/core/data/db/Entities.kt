@@ -136,6 +136,7 @@ data class LoggedSetEntity(
     @ColumnInfo(name = "load_mode", defaultValue = "WEIGHT") val loadMode: String = "WEIGHT",
     @ColumnInfo(name = "load_value", defaultValue = "0") val loadValue: Double = 0.0,
     @ColumnInfo(name = "load_unit", defaultValue = "KG") val loadUnit: String = "KG",
+    @ColumnInfo(name = "is_warmup", defaultValue = "0") val isWarmup: Boolean = false,
 )
 
 data class SessionExerciseRow(

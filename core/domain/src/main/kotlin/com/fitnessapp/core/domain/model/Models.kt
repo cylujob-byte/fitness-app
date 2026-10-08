@@ -40,6 +40,8 @@ data class LoggedSet(
     val reps: Int,
     val rpe: Double?,
     val completedAt: Long,
+    /** Warm-ups are logged like any set but left out of advice, PRs and e1RM. */
+    val isWarmup: Boolean = false,
 ) {
     val weightKg: Double get() = load.totalKg
 }

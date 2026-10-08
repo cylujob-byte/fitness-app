@@ -53,7 +53,7 @@ interface WorkoutRepository {
     /** Start time of the most recent session per program day ID. */
     fun observeLastTrainedByDay(): Flow<Map<String, Long>>
 
-    /** Every logged set of the exercise across all its setups, oldest first. */
+    /** Every logged working set (no warm-ups) of the exercise across all its setups, oldest first. */
     fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>>
 
     suspend fun finishSession(sessionId: String)
@@ -71,10 +71,10 @@ interface WorkoutRepository {
      * [value] is entered the way the exercise's setup records it: a weight, plates per side
      * (the setup's base weight is added), or a level; [unit] is ignored for levels.
      */
-    suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?)
+    suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean)
 
     /** Keeps the set's mode and base weight. */
-    suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?)
+    suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean)
     suspend fun deleteSet(setId: String)
 }
 

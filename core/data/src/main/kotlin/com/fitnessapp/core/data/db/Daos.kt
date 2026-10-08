@@ -78,7 +78,7 @@ interface SessionDao {
                 WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0) AS set_count,
             (SELECT COALESCE(SUM(ls.weight_kg * ls.reps), 0) FROM logged_sets ls
                 JOIN session_exercises se ON ls.session_exercise_id = se.id
-                WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0) AS volume_kg
+                WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0 AND ls.is_warmup = 0) AS volume_kg
         FROM workout_sessions s
         WHERE s.deleted = 0
         ORDER BY s.started_at DESC
@@ -221,7 +221,7 @@ interface LoggedSetDao {
         FROM logged_sets ls
         JOIN session_exercises se ON ls.session_exercise_id = se.id
         JOIN workout_sessions s ON s.id = se.session_id
-        WHERE se.exercise_id = :exerciseId AND ls.deleted = 0 AND se.deleted = 0 AND s.deleted = 0
+        WHERE se.exercise_id = :exerciseId AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0 AND s.deleted = 0
         ORDER BY s.started_at, se.order_index, ls.order_index
         """
     )
@@ -234,7 +234,7 @@ interface LoggedSetDao {
         JOIN session_exercises se ON ls.session_exercise_id = se.id
         JOIN workout_sessions s ON s.id = se.session_id
         WHERE se.exercise_id = :exerciseId AND se.setup_id = :setupId AND s.started_at < :before
-          AND ls.deleted = 0 AND se.deleted = 0 AND s.deleted = 0
+          AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0 AND s.deleted = 0
         """
     )
     suspend fun historyBefore(exerciseId: String, setupId: String, before: Long): List<HistorySetRow>
@@ -248,11 +248,20 @@ interface LoggedSetDao {
     @Query(
         """
         UPDATE logged_sets SET weight_kg = :weightKg, load_value = :value, load_unit = :unit,
-            reps = :reps, rpe = :rpe, updated_at = :now
+            reps = :reps, rpe = :rpe, is_warmup = :isWarmup, updated_at = :now
         WHERE id = :id
         """
     )
-    suspend fun update(id: String, weightKg: Double, value: Double, unit: String, reps: Int, rpe: Double?, now: Long)
+    suspend fun update(
+        id: String,
+        weightKg: Double,
+        value: Double,
+        unit: String,
+        reps: Int,
+        rpe: Double?,
+        isWarmup: Boolean,
+        now: Long,
+    )
 
     @Query("UPDATE logged_sets SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)

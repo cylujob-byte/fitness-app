@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,8 +44,9 @@ import com.fitnessapp.core.domain.calc.E1rm
 import com.fitnessapp.core.domain.calc.ExerciseProgress
 import com.fitnessapp.core.domain.calc.Loads
 import com.fitnessapp.core.domain.calc.ProgressionAdvice
-import com.fitnessapp.core.domain.calc.RpeAlert
-import com.fitnessapp.core.domain.calc.RpeCheck
+import com.fitnessapp.core.domain.calc.NextSetAdvice
+import com.fitnessapp.core.domain.calc.NextSetAdvisor
+import com.fitnessapp.core.domain.calc.ProgressionAdvisor
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Load
 import com.fitnessapp.core.domain.model.LoadMode
@@ -73,7 +75,8 @@ fun ExerciseCard(
     reduceWeights: Boolean,
     /** Today's readiness isn't good: don't suggest going up. */
     suppressAdvice: Boolean,
-    onLogSet: (Double, WeightUnit, Int, Double?) -> Unit,
+    /** Value, unit, reps, RPE, warm-up. */
+    onLogSet: (Double, WeightUnit, Int, Double?, Boolean) -> Unit,
     onEditSet: (LoggedSet) -> Unit,
     onOpenExercise: () -> Unit,
     onMove: (Int) -> Unit,
@@ -86,27 +89,40 @@ fun ExerciseCard(
     val setup = sessionExercise.setup
     val sets = sessionExercise.sets
     val previous = sessionExercise.previousSets
-    val advice = sessionExercise.advice?.takeIf { !suppressAdvice }
+    val advice = sessionExercise.advice
+        ?.takeIf { !suppressAdvice || it.kind == ProgressionAdvice.Kind.DECREASE }
     val prSetIds = remember(sets, sessionExercise.previousBest) {
         prSetIds(sets, sessionExercise.previousBest)
     }
     var menuOpen by remember { mutableStateOf(false) }
     var adviceApplied by rememberSaveable(sessionExercise.id) { mutableStateOf(false) }
-    val rpeAlert = remember(sets, previous, isActive) {
-        if (isActive) RpeCheck.check(sets, previous, exercise.equipment) else null
+    val nextSetAdvice = remember(sets, previous, isActive) {
+        if (isActive) NextSetAdvisor.advise(sets, previous, exercise.equipment) else null
     }
-    var rpeApplied by rememberSaveable(sessionExercise.id, sets.size) { mutableStateOf(false) }
+    var nextSetApplied by rememberSaveable(sessionExercise.id, sets.size) { mutableStateOf(false) }
 
-    // Prefill with the last set from today, otherwise the matching set from last time.
-    val referenceSet = sets.lastOrNull() ?: previous.getOrNull(sets.size) ?: previous.lastOrNull()
+    // The next set mirrors last time's: a warm-up if last time's set at this position was one.
+    var warmup by rememberSaveable(sessionExercise.id, sets.size) {
+        mutableStateOf(previous.getOrNull(sets.size)?.isWarmup == true)
+    }
+    val workingSets = sets.filter { !it.isWarmup }
+    val previousWorking = previous.filter { !it.isWarmup }
+    // Prefill from the last set of the same kind today, otherwise the matching one from last time.
+    val referenceSet = if (warmup) {
+        sets.lastOrNull { it.isWarmup } ?: previous.filter { it.isWarmup }.let { it.getOrNull(sets.size) ?: it.lastOrNull() }
+    } else {
+        workingSets.lastOrNull() ?: previousWorking.getOrNull(workingSets.size) ?: previousWorking.lastOrNull()
+    }
     val reference = referenceSet?.load
-    val readinessLoad = reference?.takeIf { reduceWeights && sets.isEmpty() }
+    val firstWorkingSet = !warmup && workingSets.isEmpty()
+    val readinessLoad = reference?.takeIf { reduceWeights && firstWorkingSet }
         ?.let { Loads.reduce(it, exercise.equipment) }
     val overrideLoad = when {
-        rpeAlert != null && rpeApplied -> rpeAlert.suggested
+        warmup -> null
+        nextSetAdvice != null && nextSetApplied -> nextSetAdvice.suggested
         readinessLoad != null -> readinessLoad
-        // An applied increase replaces the load for every set from here on.
-        adviceApplied -> advice?.suggested?.takeIf { sets.isEmpty() || sets.last().load.comparable < it.comparable }
+        // Later sets follow the first working set, which already used the applied load.
+        adviceApplied && firstWorkingSet -> advice?.suggested
         else -> null
     }
 
@@ -180,7 +196,7 @@ fun ExerciseCard(
                 )
             }
 
-            if (advice != null && sets.isEmpty()) {
+            if (advice != null && workingSets.isEmpty()) {
                 AdviceRow(
                     advice = advice,
                     setup = setup,
@@ -193,12 +209,13 @@ fun ExerciseCard(
             if (sets.isNotEmpty()) {
                 SetRow(Modifier.padding(top = 8.dp), header = true, "組", "重量", "次數", "RPE", "e1RM")
                 HorizontalDivider(Modifier.padding(end = 8.dp))
-                sets.forEachIndexed { index, set ->
-                    val e1rm = set.e1rm()
+                var workingNumber = 0
+                sets.forEach { set ->
+                    val e1rm = if (set.isWarmup) 0.0 else set.e1rm()
                     SetRow(
                         Modifier.clickable { onEditSet(set) },
                         header = false,
-                        "${index + 1}",
+                        if (set.isWarmup) "熱" else "${++workingNumber}",
                         formatLoadShort(set.load),
                         "${set.reps}",
                         set.rpe?.let(::formatRpe) ?: "-",
@@ -211,22 +228,27 @@ fun ExerciseCard(
                 }
             }
 
-            rpeAlert?.let {
-                RpeAlertRow(
-                    alert = it,
+            nextSetAdvice?.let {
+                NextSetRow(
+                    advice = it,
                     setup = setup,
-                    applied = rpeApplied,
-                    onApply = { rpeApplied = true },
+                    applied = nextSetApplied,
+                    onApply = {
+                        nextSetApplied = true
+                        warmup = false
+                    },
                     modifier = Modifier.padding(top = 8.dp, end = 8.dp),
                 )
             }
 
             SetInputRow(
-                key = "${sessionExercise.id}-${setup.id}-${setup.mode}-${sets.size}-$overrideLoad",
+                key = "${sessionExercise.id}-${setup.id}-${setup.mode}-${sets.size}-$warmup-$overrideLoad",
                 setup = setup,
                 initialLoad = overrideLoad ?: reference,
-                initialSet = referenceSet,
-                onSubmit = onLogSet,
+                initialReps = referenceSet?.reps,
+                warmup = warmup,
+                onWarmupChange = { warmup = it },
+                onSubmit = { v, unit, r, rpe -> onLogSet(v, unit, r, rpe, warmup) },
                 modifier = Modifier.padding(top = 8.dp, end = 8.dp),
             )
         }
@@ -292,38 +314,57 @@ private fun SetupSelector(
 
 @Composable
 private fun AdviceRow(advice: ProgressionAdvice, setup: EquipmentSetup, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        shape = MaterialTheme.shapes.small,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "建議加重到 ${formatLoad(advice.suggested.asEnteredOn(setup))}：最近 ${advice.sessions} 次 " +
-                    "${formatLoad(advice.current.asEnteredOn(setup))} 都穩定完成" +
-                    (advice.maxRpe?.let { "（RPE ≤ ${formatRpe(it)}）" } ?: ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onApply, enabled = !applied) { Text(if (applied) "已套用" else "套用") }
-        }
-    }
+    val suggested = formatLoad(advice.suggested.asEnteredOn(setup))
+    val current = formatLoad(advice.current.asEnteredOn(setup))
+    SuggestionRow(
+        text = when (advice.kind) {
+            ProgressionAdvice.Kind.INCREASE ->
+                "建議加重到 $suggested：最近 ${advice.sessions} 次 $current 每組都做到 ${ProgressionAdvisor.REP_MAX} 下"
+            ProgressionAdvice.Kind.DECREASE ->
+                "建議降到 $suggested：上次 $current 每組都不到 ${ProgressionAdvisor.REP_MIN} 下"
+        },
+        lighter = advice.kind == ProgressionAdvice.Kind.DECREASE,
+        applied = applied,
+        onApply = onApply,
+        modifier = modifier,
+    )
 }
 
 @Composable
-private fun RpeAlertRow(alert: RpeAlert, setup: EquipmentSetup, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
+private fun NextSetRow(advice: NextSetAdvice, setup: EquipmentSetup, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
+    val last = advice.last
+    val suggested = formatLoad(advice.suggested.asEnteredOn(setup))
+    SuggestionRow(
+        text = when (advice.reason) {
+            NextSetAdvice.Reason.TOO_FEW_REPS ->
+                "這組只做了 ${last.reps} 下（目標 ${ProgressionAdvisor.REP_MIN}–${ProgressionAdvisor.REP_MAX}），建議下一組降到 $suggested"
+            NextSetAdvice.Reason.HARDER_THAN_USUAL ->
+                "這組 RPE ${last.rpe?.let(::formatRpe)}，上次同樣 ${formatLoad(last.load.asEnteredOn(setup))} × ${last.reps} " +
+                    "是 RPE ${advice.usualRpe?.let(::formatRpe)}，今天狀態可能較差。建議下一組 $suggested"
+            NextSetAdvice.Reason.TOO_EASY ->
+                if (last.reps >= NextSetAdvisor.EASY_REPS) "這組做了 ${last.reps} 下，還有餘力，建議下一組加到 $suggested"
+                else "這組 ${last.reps} 下只有 RPE ${last.rpe?.let(::formatRpe)}，還有餘力，建議下一組加到 $suggested"
+        },
+        lighter = !advice.isIncrease,
+        applied = applied,
+        onApply = onApply,
+        modifier = modifier,
+    )
+}
+
+/** A suggestion with an apply button; red when it means going lighter. */
+@Composable
+private fun SuggestionRow(text: String, lighter: Boolean, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = if (lighter) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
         shape = MaterialTheme.shapes.small,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "這組 RPE ${formatRpe(alert.rpe)}，上次同樣 ${formatLoad(alert.load.asEnteredOn(setup))} × ${alert.reps} 是 RPE ${formatRpe(alert.usualRpe)}，" +
-                    "今天狀態可能較差。建議下一組 ${formatLoad(alert.suggested.asEnteredOn(setup))}",
+                text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = if (lighter) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onApply, enabled = !applied) { Text(if (applied) "已套用" else "套用") }
@@ -351,6 +392,7 @@ private fun prSetIds(sets: List<LoggedSet>, previousBest: Double): Set<String> {
     var best = previousBest
     return buildSet {
         for (set in sets) {
+            if (set.isWarmup) continue
             val score = ExerciseProgress.prScore(set.load, set.reps, set.rpe)
             if (score > best + 0.01) {
                 add(set.id)
@@ -403,12 +445,20 @@ private fun RowScope.Cell(
     )
 }
 
-/** Parsed set input, or null when the fields are invalid. */
-private fun parseSet(value: String, reps: String, rpe: String, mode: LoadMode, maxLevel: Int?): Triple<Double, Int, Double?>? {
+/** Parsed set input, or null when the fields are invalid; RPE may only be blank when not [rpeRequired]. */
+private fun parseSet(
+    value: String,
+    reps: String,
+    rpe: String,
+    mode: LoadMode,
+    maxLevel: Int?,
+    rpeRequired: Boolean = true,
+): Triple<Double, Int, Double?>? {
     val v = value.toDoubleOrNull()?.takeIf { it >= 0 } ?: return null
     if (mode == LoadMode.LEVEL && (v < 1 || (maxLevel != null && v > maxLevel))) return null
     val r = reps.toIntOrNull()?.takeIf { it > 0 } ?: return null
-    val p = if (rpe.isBlank()) null else rpe.toDoubleOrNull()?.takeIf { it in 1.0..10.0 } ?: return null
+    if (rpe.isBlank()) return if (rpeRequired) null else Triple(v, r, null)
+    val p = rpe.toDoubleOrNull()?.takeIf { it in 1.0..10.0 } ?: return null
     return Triple(v, r, p)
 }
 
@@ -431,7 +481,9 @@ private fun SetInputRow(
     key: String,
     setup: EquipmentSetup,
     initialLoad: Load?,
-    initialSet: LoggedSet?,
+    initialReps: Int?,
+    warmup: Boolean,
+    onWarmupChange: (Boolean) -> Unit,
     onSubmit: (Double, WeightUnit, Int, Double?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -439,8 +491,9 @@ private fun SetInputRow(
     var value by rememberSaveable(key) {
         mutableStateOf(initialLoad?.let { inputValueFor(it, setup, unit) }?.let(::formatWeight) ?: "")
     }
-    var reps by rememberSaveable(key) { mutableStateOf(initialSet?.reps?.toString() ?: "") }
-    var rpe by rememberSaveable(key) { mutableStateOf(initialSet?.rpe?.let(::formatRpe) ?: "") }
+    var reps by rememberSaveable(key) { mutableStateOf(initialReps?.toString() ?: "") }
+    // Never prefilled: RPE is required and should describe this set.
+    var rpe by rememberSaveable(key) { mutableStateOf("") }
     val parsed = parseSet(value, reps, rpe, setup.mode, setup.maxLevel)
 
     Column(modifier.fillMaxWidth()) {
@@ -456,8 +509,8 @@ private fun SetInputRow(
                 },
                 modifier = Modifier.weight(1.5f),
             )
-            NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(1f))
-            NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(1f))
+            NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(0.8f))
+            NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(0.8f))
             FilledIconButton(
                 onClick = { parsed?.let { (v, r, p) -> onSubmit(v, unit, r, p) } },
                 enabled = parsed != null,
@@ -465,14 +518,21 @@ private fun SetInputRow(
                 Icon(Icons.Filled.Check, contentDescription = "記錄這組")
             }
         }
-        if (setup.mode == LoadMode.PLATES) {
-            platesTotal(value, unit, setup)?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, start = 4.dp),
-                )
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = warmup,
+                onClick = { onWarmupChange(!warmup) },
+                label = { Text("熱身組") },
+            )
+            if (setup.mode == LoadMode.PLATES) {
+                platesTotal(value, unit, setup)?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -531,7 +591,8 @@ fun EditSetDialog(
     set: LoggedSet,
     maxLevel: Int?,
     onDismiss: () -> Unit,
-    onSave: (Double, WeightUnit, Int, Double?) -> Unit,
+    /** Value, unit, reps, RPE, warm-up. */
+    onSave: (Double, WeightUnit, Int, Double?, Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
     val mode = set.load.mode
@@ -539,30 +600,40 @@ fun EditSetDialog(
     var value by rememberSaveable(set.id) { mutableStateOf(formatWeight(set.load.value)) }
     var reps by rememberSaveable(set.id) { mutableStateOf(set.reps.toString()) }
     var rpe by rememberSaveable(set.id) { mutableStateOf(set.rpe?.let(::formatRpe) ?: "") }
-    val parsed = parseSet(value, reps, rpe, mode, maxLevel)
+    var warmup by rememberSaveable(set.id) { mutableStateOf(set.isWarmup) }
+    // Sets from before RPE was required can still be saved without one.
+    val parsed = parseSet(value, reps, rpe, mode, maxLevel, rpeRequired = set.rpe != null)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("編輯這組") },
         text = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LoadField(
-                    value = value,
-                    onValueChange = { value = it },
-                    mode = mode,
-                    unit = unit,
-                    onToggleUnit = {
-                        value = convertInput(value, mode, unit, unit.other)
-                        unit = unit.other
-                    },
-                    modifier = Modifier.weight(1.5f),
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LoadField(
+                        value = value,
+                        onValueChange = { value = it },
+                        mode = mode,
+                        unit = unit,
+                        onToggleUnit = {
+                            value = convertInput(value, mode, unit, unit.other)
+                            unit = unit.other
+                        },
+                        modifier = Modifier.weight(1.5f),
+                    )
+                    NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(0.8f))
+                    NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(0.8f))
+                }
+                FilterChip(
+                    selected = warmup,
+                    onClick = { warmup = !warmup },
+                    label = { Text("熱身組") },
+                    modifier = Modifier.padding(top = 8.dp),
                 )
-                NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(1f))
-                NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(1f))
             }
         },
         confirmButton = {
-            TextButton(onClick = { parsed?.let { (v, r, p) -> onSave(v, unit, r, p) } }, enabled = parsed != null) {
+            TextButton(onClick = { parsed?.let { (v, r, p) -> onSave(v, unit, r, p, warmup) } }, enabled = parsed != null) {
                 Text("儲存")
             }
         },

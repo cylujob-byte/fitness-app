@@ -38,6 +38,7 @@ internal fun LoggedSetEntity.toDomain() = LoggedSet(
     reps = reps,
     rpe = rpe,
     completedAt = completedAt,
+    isWarmup = isWarmup,
 )
 
 internal fun SessionSummaryRow.toDomain() = SessionSummary(

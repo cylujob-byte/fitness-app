@@ -46,6 +46,26 @@ data class SessionExerciseEntity(
     @ColumnInfo(name = "order_index") val orderIndex: Int,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+    // Filled with each exercise's default setup ID when migrating to v4.
+    @ColumnInfo(name = "setup_id", defaultValue = "") val setupId: String = "",
+)
+
+/** One piece of equipment an exercise is done on; see [com.fitnessapp.core.domain.model.EquipmentSetup]. */
+@Entity(
+    tableName = "equipment_setups",
+    indices = [Index("exercise_id")],
+)
+data class EquipmentSetupEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "exercise_id") val exerciseId: String,
+    val name: String,
+    val mode: String,
+    @ColumnInfo(name = "base_weight") val baseWeight: Double,
+    @ColumnInfo(name = "base_unit") val baseUnit: String,
+    @ColumnInfo(name = "max_level") val maxLevel: Int?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "programs")
@@ -88,7 +108,11 @@ data class PoolExerciseEntity(
 data class HistorySetRow(
     @ColumnInfo(name = "session_id") val sessionId: String,
     @ColumnInfo(name = "started_at") val startedAt: Long,
+    @ColumnInfo(name = "setup_id") val setupId: String,
     @ColumnInfo(name = "weight_kg") val weightKg: Double,
+    @ColumnInfo(name = "load_mode") val loadMode: String,
+    @ColumnInfo(name = "load_value") val loadValue: Double,
+    @ColumnInfo(name = "load_unit") val loadUnit: String,
     val reps: Int,
     val rpe: Double?,
 )
@@ -101,17 +125,23 @@ data class LoggedSetEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "session_exercise_id") val sessionExerciseId: String,
     @ColumnInfo(name = "order_index") val orderIndex: Int,
+    /** Total in kg (0 for levels), for e1RM and volume. */
     @ColumnInfo(name = "weight_kg") val weightKg: Double,
     val reps: Int,
     val rpe: Double?,
     @ColumnInfo(name = "completed_at") val completedAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+    // As entered; v4 migration copies weight_kg into load_value for older sets.
+    @ColumnInfo(name = "load_mode", defaultValue = "WEIGHT") val loadMode: String = "WEIGHT",
+    @ColumnInfo(name = "load_value", defaultValue = "0") val loadValue: Double = 0.0,
+    @ColumnInfo(name = "load_unit", defaultValue = "KG") val loadUnit: String = "KG",
 )
 
 data class SessionExerciseRow(
     @ColumnInfo(name = "se_id") val sessionExerciseId: String,
     @ColumnInfo(name = "se_order") val orderIndex: Int,
+    @ColumnInfo(name = "se_setup") val setupId: String,
     @Embedded val exercise: ExerciseEntity,
 )
 

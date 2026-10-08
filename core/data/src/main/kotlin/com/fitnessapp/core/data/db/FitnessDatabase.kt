@@ -6,6 +6,7 @@ import androidx.room.DeleteColumn
 import androidx.room.RenameTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -16,14 +17,17 @@ import androidx.room.migration.AutoMigrationSpec
         ProgramEntity::class,
         ProgramDayEntity::class,
         PoolExerciseEntity::class,
+        EquipmentSetupEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // v2: programs, program days, planned exercises; program/target columns on sessions.
         AutoMigration(from = 1, to = 2),
         // v3: program days become exercise pools; periodization and per-exercise targets removed.
         AutoMigration(from = 2, to = 3, spec = FitnessDatabase.PoolsMigration::class),
+        // v4: equipment setups per exercise; sets keep the load as entered (kg/lb, plates, level).
+        AutoMigration(from = 3, to = 4, spec = FitnessDatabase.SetupsMigration::class),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -32,6 +36,7 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun sessionExerciseDao(): SessionExerciseDao
     abstract fun loggedSetDao(): LoggedSetDao
     abstract fun programDao(): ProgramDao
+    abstract fun setupDao(): SetupDao
 
     @RenameTable(fromTableName = "planned_exercises", toTableName = "pool_exercises")
     @DeleteColumn.Entries(
@@ -50,4 +55,12 @@ abstract class FitnessDatabase : RoomDatabase() {
         DeleteColumn(tableName = "session_exercises", columnName = "target_rpe"),
     )
     class PoolsMigration : AutoMigrationSpec
+
+    /** Existing sessions use the default setup; existing sets were entered as kg. */
+    class SetupsMigration : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL("UPDATE session_exercises SET setup_id = 'default-' || exercise_id")
+            db.execSQL("UPDATE logged_sets SET load_value = weight_kg")
+        }
+    }
 }

@@ -1,9 +1,7 @@
 package com.fitnessapp.core.domain.calc
 
-import com.fitnessapp.core.domain.model.Equipment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -86,24 +84,5 @@ class ReadinessTest {
     fun missingSignalsAreSkipped() {
         val r = ReadinessCalculator.assess(day(sleep = null, hr = null, kcal = null), history())
         assertEquals(ReadinessLevel.GOOD, r.level)
-    }
-
-    @Test
-    fun reduceRoundsToEquipmentIncrement() {
-        assertEquals(57.5, WeightAdjustment.reduce(60.0, Equipment.BARBELL)!!, 0.0)
-        assertEquals(95.0, WeightAdjustment.reduce(100.0, Equipment.BARBELL)!!, 0.0)
-        assertEquals(18.0, WeightAdjustment.reduce(20.0, Equipment.DUMBBELL)!!, 0.0)
-    }
-
-    @Test
-    fun reduceIsAlwaysLighter() {
-        // 95% of 40 rounds back up to 40 on a 5 kg stack, so drop one plate instead.
-        assertEquals(35.0, WeightAdjustment.reduce(40.0, Equipment.MACHINE)!!, 0.0)
-    }
-
-    @Test
-    fun reduceSkipsBodyweightAndZero() {
-        assertNull(WeightAdjustment.reduce(0.0, Equipment.BARBELL))
-        assertNull(WeightAdjustment.reduce(20.0, Equipment.BODYWEIGHT))
     }
 }

@@ -1,5 +1,7 @@
 package com.fitnessapp.core.domain.calc
 
+import com.fitnessapp.core.domain.model.Load
+import com.fitnessapp.core.domain.model.LoadMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,7 +10,7 @@ import org.junit.Test
 class ExerciseProgressTest {
 
     private fun set(session: String, at: Long, w: Double, r: Int, rpe: Double? = null) =
-        HistorySet(session, at, w, r, rpe)
+        HistorySet(session, at, "setup", Load.kg(w), r, rpe)
 
     @Test
     fun groupsBySessionOldestFirst() {
@@ -41,7 +43,24 @@ class ExerciseProgressTest {
         val progress = ExerciseProgress.from(emptyList())
         assertTrue(progress.sessions.isEmpty())
         assertNull(progress.records.bestE1rm)
-        assertEquals(0.0, ExerciseProgress.bestE1rm(emptyList()), 0.0)
+        assertEquals(0.0, ExerciseProgress.bestScore(emptyList()), 0.0)
+    }
+
+    @Test
+    fun levelSetsHaveNoE1rmButStillCountAsHeaviest() {
+        val lv8 = HistorySet("a", 100, "s", Load(LoadMode.LEVEL, 8.0), 12, null)
+        val lv9 = HistorySet("b", 200, "s", Load(LoadMode.LEVEL, 9.0), 5, null)
+        val progress = ExerciseProgress.from(listOf(lv8, lv9))
+        assertNull(progress.records.bestE1rm)
+        assertEquals(lv9, progress.records.heaviest)
+        assertNull(progress.records.bestVolumeSession)
+    }
+
+    @Test
+    fun levelPrScoreRanksLevelBeforeReps() {
+        val lv9x5 = ExerciseProgress.prScore(Load(LoadMode.LEVEL, 9.0), 5, null)
+        val lv8x12 = ExerciseProgress.prScore(Load(LoadMode.LEVEL, 8.0), 12, null)
+        assertTrue(lv9x5 > lv8x12)
     }
 
     @Test

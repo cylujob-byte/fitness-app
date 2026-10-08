@@ -6,10 +6,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fitnessapp.core.domain.calc.Readiness
 import com.fitnessapp.core.domain.calc.ReadinessLevel
+import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
+import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.repository.ExerciseRepository
 import com.fitnessapp.core.domain.repository.HealthRepository
 import com.fitnessapp.core.domain.repository.ProgramRepository
@@ -46,7 +48,7 @@ sealed interface WorkoutUiState {
 class WorkoutViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val workoutRepository: WorkoutRepository,
-    exerciseRepository: ExerciseRepository,
+    private val exerciseRepository: ExerciseRepository,
     programRepository: ProgramRepository,
     private val restTimer: RestTimer,
     healthRepository: HealthRepository,
@@ -104,14 +106,26 @@ class WorkoutViewModel @Inject constructor(
     fun moveExercise(sessionExerciseId: String, delta: Int) =
         launch { workoutRepository.moveSessionExercise(sessionExerciseId, delta) }
 
-    fun logSet(sessionExerciseId: String, weightKg: Double, reps: Int, rpe: Double?) = launch {
-        workoutRepository.addSet(sessionExerciseId, weightKg, reps, rpe)
+    fun logSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) = launch {
+        workoutRepository.addSet(sessionExerciseId, value, unit, reps, rpe)
         val active = (uiState.value as? WorkoutUiState.Ready)?.detail?.session?.isActive == true
         if (active) restTimer.start(RestTimer.DEFAULT_REST_SECONDS)
     }
 
-    fun updateSet(set: LoggedSet, weightKg: Double, reps: Int, rpe: Double?) =
-        launch { workoutRepository.updateSet(set.id, weightKg, reps, rpe) }
+    fun updateSet(set: LoggedSet, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) =
+        launch { workoutRepository.updateSet(set.id, value, unit, reps, rpe) }
+
+    fun changeSetup(sessionExerciseId: String, setup: EquipmentSetup) =
+        launch { workoutRepository.changeSetup(sessionExerciseId, setup.id) }
+
+    fun deleteSetup(setup: EquipmentSetup, onResult: (Boolean) -> Unit) =
+        launch { onResult(exerciseRepository.deleteSetup(setup)) }
+
+    /** Saves the setup; a newly created one is switched to right away. */
+    fun saveSetup(sessionExerciseId: String, setup: EquipmentSetup) = launch {
+        val id = exerciseRepository.saveSetup(setup)
+        if (setup.id.isBlank()) workoutRepository.changeSetup(sessionExerciseId, id)
+    }
 
     fun deleteSet(set: LoggedSet) = launch { workoutRepository.deleteSet(set.id) }
 

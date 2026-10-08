@@ -5,13 +5,21 @@ import com.fitnessapp.core.data.db.FitnessDatabase
 import com.fitnessapp.core.data.db.LoggedSetEntity
 import com.fitnessapp.core.data.db.SessionEntity
 import com.fitnessapp.core.data.db.SessionExerciseEntity
+import com.fitnessapp.core.data.db.EquipmentSetupEntity
+import com.fitnessapp.core.data.db.SessionExerciseRow
 import com.fitnessapp.core.data.db.toDomain
 import com.fitnessapp.core.domain.calc.ExerciseProgress
+import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.ProgressionAdvisor
+import com.fitnessapp.core.domain.model.EquipmentSetup
+import com.fitnessapp.core.domain.model.Load
+import com.fitnessapp.core.domain.model.LoadMode
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.core.domain.model.SessionSummary
+import com.fitnessapp.core.domain.model.SetupReference
+import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +37,7 @@ internal class WorkoutRepositoryImpl @Inject constructor(
     private val sessionDao = db.sessionDao()
     private val sessionExerciseDao = db.sessionExerciseDao()
     private val setDao = db.loggedSetDao()
+    private val setupDao = db.setupDao()
 
     private fun now() = System.currentTimeMillis()
     private fun newId() = UUID.randomUUID().toString()
@@ -45,28 +54,61 @@ internal class WorkoutRepositoryImpl @Inject constructor(
             sessionDao.observe(sessionId),
             sessionExerciseDao.observeForSession(sessionId),
             setDao.observeForSession(sessionId),
-        ) { session, exercises, sets -> Triple(session, exercises, sets) }
-            .mapLatest { (session, exercises, sets) ->
+            setupDao.observeAll(),
+        ) { session, exercises, sets, setups -> DetailInputs(session, exercises, sets, setups) }
+            .mapLatest { (session, exercises, sets, setupRows) ->
                 if (session == null) return@mapLatest null
                 val setsByExercise = sets.groupBy { it.sessionExerciseId }
+                val setupsByExercise = setupRows.map { it.toDomain() }.groupBy { it.exerciseId }
                 SessionDetail(
                     session = session.toDomain(),
                     exercises = exercises.map { row ->
-                        val history = setDao.historyBefore(row.exercise.id, session.startedAt).map { it.toDomain() }
                         val exercise = row.exercise.toDomain()
+                        val default = EquipmentSetup.defaultFor(exercise)
+                        // Default setups are seeded at startup, which may not have finished yet.
+                        val setups = setupsByExercise[exercise.id].orEmpty()
+                            .let { list -> if (list.any { it.id == default.id }) list else listOf(default) + list }
+                        val setup = setups.firstOrNull { it.id == row.setupId } ?: default
+                        val history = setDao.historyBefore(exercise.id, setup.id, session.startedAt).map { it.toDomain() }
+                        val previousSets = setDao.previousSetsFor(exercise.id, setup.id, session.startedAt)
+                            .map { it.toDomain() }
                         SessionExercise(
                             id = row.sessionExerciseId,
                             exercise = exercise,
+                            setup = setup,
+                            setups = setups,
                             orderIndex = row.orderIndex,
                             sets = setsByExercise[row.sessionExerciseId].orEmpty().map { it.toDomain() },
-                            previousSets = setDao.previousSetsFor(row.exercise.id, session.startedAt)
-                                .map { it.toDomain() },
+                            previousSets = previousSets,
+                            otherSetupReference = if (previousSets.isEmpty()) {
+                                otherSetupReference(exercise.id, setup.id, setups, session.startedAt)
+                            } else {
+                                null
+                            },
                             advice = ProgressionAdvisor.advise(history, exercise.equipment),
-                            previousBestE1rm = ExerciseProgress.bestE1rm(history),
+                            previousBest = ExerciseProgress.bestScore(history),
                         )
                     },
                 )
             }
+
+    private data class DetailInputs(
+        val session: SessionEntity?,
+        val exercises: List<SessionExerciseRow>,
+        val sets: List<LoggedSetEntity>,
+        val setups: List<EquipmentSetupEntity>,
+    )
+
+    private suspend fun otherSetupReference(
+        exerciseId: String,
+        setupId: String,
+        setups: List<EquipmentSetup>,
+        before: Long,
+    ): SetupReference? {
+        val other = setDao.latestOnOtherSetup(exerciseId, setupId, before) ?: return null
+        val otherSetup = setups.firstOrNull { it.id == other.setupId } ?: return null
+        return SetupReference(otherSetup, setDao.setsFor(other.id).map { it.toDomain() })
+    }
 
     override suspend fun startOrResumeSession(): String = db.withTransaction {
         sessionDao.getActive()?.id ?: newId().also { id ->
@@ -112,8 +154,8 @@ internal class WorkoutRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeExerciseProgress(exerciseId: String): Flow<ExerciseProgress> =
-        setDao.observeHistory(exerciseId).map { rows -> ExerciseProgress.from(rows.map { it.toDomain() }) }
+    override fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>> =
+        setDao.observeHistory(exerciseId).map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun finishSession(sessionId: String) {
         sessionDao.finish(sessionId, now())
@@ -132,35 +174,53 @@ internal class WorkoutRepositoryImpl @Inject constructor(
                     exerciseId = exerciseId,
                     orderIndex = sessionExerciseDao.maxOrder(sessionId) + 1,
                     updatedAt = now(),
+                    setupId = sessionExerciseDao.lastSetupFor(exerciseId) ?: EquipmentSetup.defaultId(exerciseId),
                 )
             )
         }
+    }
+
+    override suspend fun changeSetup(sessionExerciseId: String, setupId: String) {
+        sessionExerciseDao.setSetup(sessionExerciseId, setupId, now())
     }
 
     override suspend fun removeSessionExercise(sessionExerciseId: String) {
         sessionExerciseDao.softDelete(sessionExerciseId, now())
     }
 
-    override suspend fun addSet(sessionExerciseId: String, weightKg: Double, reps: Int, rpe: Double?) {
+    override suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) {
         db.withTransaction {
             val now = now()
+            val sessionExercise = sessionExerciseDao.get(sessionExerciseId) ?: return@withTransaction
+            val setup = setupDao.get(sessionExercise.setupId)?.toDomain()
+            val mode = setup?.mode ?: LoadMode.WEIGHT
+            val load = Load.of(mode, value, if (mode == LoadMode.LEVEL) WeightUnit.KG else unit, setup?.baseKg ?: 0.0)
             setDao.upsert(
                 LoggedSetEntity(
                     id = newId(),
                     sessionExerciseId = sessionExerciseId,
                     orderIndex = setDao.maxOrder(sessionExerciseId) + 1,
-                    weightKg = weightKg,
+                    weightKg = load.totalKg,
                     reps = reps,
                     rpe = rpe,
                     completedAt = now,
                     updatedAt = now,
+                    loadMode = load.mode.name,
+                    loadValue = load.value,
+                    loadUnit = load.unit.name,
                 )
             )
         }
     }
 
-    override suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double?) {
-        setDao.update(setId, weightKg, reps, rpe, now())
+    override suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?) {
+        db.withTransaction {
+            // Keep the mode and base weight the set was logged with.
+            val old = setDao.get(setId)?.toDomain() ?: return@withTransaction
+            val newUnit = if (old.load.mode == LoadMode.LEVEL) old.load.unit else unit
+            val load = Load.of(old.load.mode, value, newUnit, old.load.baseKg)
+            setDao.update(setId, load.totalKg, load.value, load.unit.name, reps, rpe, now())
+        }
     }
 
     override suspend fun deleteSet(setId: String) {

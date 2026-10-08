@@ -1,5 +1,6 @@
 package com.fitnessapp.ui.workout
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,9 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.ProgramDay
@@ -98,6 +101,8 @@ private fun WorkoutContent(
     var showDiscard by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LoggedSet?>(null) }
+    var editingSetup by remember { mutableStateOf<SetupEdit?>(null) }
+    val context = LocalContext.current
     var pendingRemove by remember { mutableStateOf<SessionExercise?>(null) }
 
     val elapsedSeconds by produceState(0L, session.startedAt, session.endedAt) {
@@ -200,7 +205,9 @@ private fun WorkoutContent(
                         reduceWeights = readiness?.reduceWeights == true,
                         suppressAdvice = readiness?.suppressAdvice == true,
                         onMove = { viewModel.moveExercise(sessionExercise.id, it) },
-                        onLogSet = { w, r, rpe -> viewModel.logSet(sessionExercise.id, w, r, rpe) },
+                        onLogSet = { v, unit, r, rpe -> viewModel.logSet(sessionExercise.id, v, unit, r, rpe) },
+                        onChangeSetup = { viewModel.changeSetup(sessionExercise.id, it) },
+                        onEditSetup = { editingSetup = SetupEdit(sessionExercise, it) },
                         onEditSet = { editing = it },
                         onOpenExercise = { onOpenExercise(sessionExercise.exercise.id) },
                         onRemove = {
@@ -272,12 +279,36 @@ private fun WorkoutContent(
         )
     }
 
+    editingSetup?.let { edit ->
+        SetupEditorDialog(
+            exerciseId = edit.sessionExercise.exercise.id,
+            setup = edit.setup,
+            onDismiss = { editingSetup = null },
+            onSave = {
+                viewModel.saveSetup(edit.sessionExercise.id, it)
+                editingSetup = null
+            },
+            onDelete = edit.setup?.takeIf { it.id != EquipmentSetup.defaultId(it.exerciseId) }?.let { setup ->
+                {
+                    viewModel.deleteSetup(setup) { deleted ->
+                        if (deleted) {
+                            editingSetup = null
+                        } else {
+                            Toast.makeText(context, "這個器材已經有紀錄，無法刪除；可以改名或改用其他器材", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+        )
+    }
+
     editing?.let { set ->
         EditSetDialog(
             set = set,
+            maxLevel = detail.exercises.firstOrNull { se -> se.sets.any { it.id == set.id } }?.setup?.maxLevel,
             onDismiss = { editing = null },
-            onSave = { w, r, rpe ->
-                viewModel.updateSet(set, w, r, rpe)
+            onSave = { v, unit, r, rpe ->
+                viewModel.updateSet(set, v, unit, r, rpe)
                 editing = null
             },
             onDelete = {
@@ -287,3 +318,6 @@ private fun WorkoutContent(
         )
     }
 }
+
+/** The setup editor for [sessionExercise]; a null [setup] creates a new one. */
+private data class SetupEdit(val sessionExercise: SessionExercise, val setup: EquipmentSetup?)

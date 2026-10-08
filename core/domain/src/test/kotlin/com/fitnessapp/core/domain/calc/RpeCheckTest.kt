@@ -1,6 +1,7 @@
 package com.fitnessapp.core.domain.calc
 
 import com.fitnessapp.core.domain.model.Equipment
+import com.fitnessapp.core.domain.model.Load
 import com.fitnessapp.core.domain.model.LoggedSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -8,14 +9,14 @@ import org.junit.Test
 
 class RpeCheckTest {
 
-    private fun set(w: Double, r: Int, rpe: Double?) = LoggedSet("id", "se", 0, w, r, rpe, 0)
+    private fun set(w: Double, r: Int, rpe: Double?) = LoggedSet("id", "se", 0, Load.kg(w), r, rpe, 0)
 
     private val lastTime = listOf(set(60.0, 5, 7.5), set(60.0, 5, 8.0), set(60.0, 5, 8.5))
 
     @Test
     fun alertsWhenSameWorkFeelsClearlyHarder() {
         val alert = RpeCheck.check(listOf(set(60.0, 5, 8.5)), lastTime, Equipment.BARBELL)
-        assertEquals(RpeAlert(60.0, 5, 8.5, 7.5, 57.5), alert)
+        assertEquals(RpeAlert(Load.kg(60.0), 5, 8.5, 7.5, Load.kg(57.5)), alert)
     }
 
     @Test

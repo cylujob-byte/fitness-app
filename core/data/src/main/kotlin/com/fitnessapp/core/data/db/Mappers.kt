@@ -2,10 +2,14 @@ package com.fitnessapp.core.data.db
 
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.model.Equipment
+import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
+import com.fitnessapp.core.domain.model.Load
+import com.fitnessapp.core.domain.model.LoadMode
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.MuscleGroup
 import com.fitnessapp.core.domain.model.SessionSummary
+import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
 
 internal fun ExerciseEntity.toDomain() = Exercise(
@@ -30,7 +34,7 @@ internal fun LoggedSetEntity.toDomain() = LoggedSet(
     id = id,
     sessionExerciseId = sessionExerciseId,
     orderIndex = orderIndex,
-    weightKg = weightKg,
+    load = Load(LoadMode.valueOf(loadMode), loadValue, WeightUnit.valueOf(loadUnit), weightKg),
     reps = reps,
     rpe = rpe,
     completedAt = completedAt,
@@ -49,7 +53,30 @@ internal fun SessionSummaryRow.toDomain() = SessionSummary(
 internal fun HistorySetRow.toDomain() = HistorySet(
     sessionId = sessionId,
     sessionStartedAt = startedAt,
-    weightKg = weightKg,
+    setupId = setupId,
+    load = Load(LoadMode.valueOf(loadMode), loadValue, WeightUnit.valueOf(loadUnit), weightKg),
     reps = reps,
     rpe = rpe,
+)
+
+internal fun EquipmentSetupEntity.toDomain() = EquipmentSetup(
+    id = id,
+    exerciseId = exerciseId,
+    name = name,
+    mode = LoadMode.valueOf(mode),
+    baseWeight = baseWeight,
+    baseUnit = WeightUnit.valueOf(baseUnit),
+    maxLevel = maxLevel,
+)
+
+internal fun EquipmentSetup.toEntity(createdAt: Long, updatedAt: Long) = EquipmentSetupEntity(
+    id = id,
+    exerciseId = exerciseId,
+    name = name,
+    mode = mode.name,
+    baseWeight = baseWeight,
+    baseUnit = baseUnit.name,
+    maxLevel = maxLevel,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )

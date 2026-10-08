@@ -1,8 +1,6 @@
 package com.fitnessapp.core.domain.calc
 
-import com.fitnessapp.core.domain.model.Equipment
 import java.time.LocalDate
-import kotlin.math.roundToLong
 
 /**
  * Health data for one calendar day; a field is null when nothing was recorded.
@@ -114,19 +112,3 @@ object ReadinessCalculator {
     }
 }
 
-object WeightAdjustment {
-
-    const val POOR_READINESS_FACTOR = 0.95
-
-    /**
-     * [kg] scaled by [factor] and rounded to the equipment's increment, always strictly lighter
-     * than [kg]; null for bodyweight exercises or when there's no weight to reduce.
-     */
-    fun reduce(kg: Double, equipment: Equipment, factor: Double = POOR_READINESS_FACTOR): Double? {
-        val step = ProgressionAdvisor.incrementFor(equipment) ?: return null
-        if (kg <= 0) return null
-        var reduced = (kg * factor / step).roundToLong() * step
-        if (reduced >= kg) reduced = kg - step
-        return reduced.takeIf { it > 0 }
-    }
-}

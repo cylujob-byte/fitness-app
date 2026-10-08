@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +29,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.e1rm
+import com.fitnessapp.core.domain.model.LoadMode
+import com.fitnessapp.ui.common.formatLoad
+import com.fitnessapp.ui.common.formatLoadShort
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatRpe
 import com.fitnessapp.ui.common.formatWeight
@@ -41,6 +47,7 @@ fun ExerciseDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val exercise = state.exercise
     val progress = state.progress
+    val setups = state.setups
 
     Scaffold(
         topBar = {
@@ -79,18 +86,32 @@ fun ExerciseDetailScreen(
                 return@LazyColumn
             }
 
+            if (setups.size > 1) {
+                item {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        setups.forEach { setup ->
+                            FilterChip(
+                                selected = setup.id == state.selected?.id,
+                                onClick = { viewModel.select(setup) },
+                                label = { Text(setup.name) },
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 val r = progress.records
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecordTile(
                         "最佳 e1RM",
                         r.bestE1rm?.let { "${it.e1rm().roundToInt()} kg" } ?: "-",
-                        r.bestE1rm?.let { it.shortLabel() },
+                        r.bestE1rm?.shortLabel(),
                         Modifier.weight(1f),
                     )
                     RecordTile(
-                        "最大重量",
-                        r.heaviest?.let { "${formatWeight(it.weightKg)} kg" } ?: "-",
+                        if (r.heaviest?.load?.mode == LoadMode.LEVEL) "最高等第" else "最大重量",
+                        r.heaviest?.let { formatLoad(it.load) } ?: "-",
                         r.heaviest?.let { "× ${it.reps}" },
                         Modifier.weight(1f),
                     )
@@ -151,7 +172,7 @@ fun ExerciseDetailScreen(
 }
 
 private fun HistorySet.shortLabel(): String =
-    "${formatWeight(weightKg)}×$reps" + (rpe?.let { "@${formatRpe(it)}" } ?: "")
+    "${formatLoadShort(load)}×$reps" + (rpe?.let { "@${formatRpe(it)}" } ?: "")
 
 @Composable
 private fun RecordTile(label: String, value: String, detail: String?, modifier: Modifier = Modifier) {

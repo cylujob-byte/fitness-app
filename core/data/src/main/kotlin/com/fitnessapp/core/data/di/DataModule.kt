@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.fitnessapp.core.data.db.ExerciseDao
 import com.fitnessapp.core.data.db.FitnessDatabase
+import com.fitnessapp.core.data.db.SetupDao
 import com.fitnessapp.core.data.health.HealthConnectRepository
 import com.fitnessapp.core.data.repository.ExerciseRepositoryImpl
 import com.fitnessapp.core.data.repository.ProgramRepositoryImpl
@@ -31,6 +32,9 @@ internal object DatabaseModule {
 
     @Provides
     fun provideExerciseDao(db: FitnessDatabase): ExerciseDao = db.exerciseDao()
+
+    @Provides
+    fun provideSetupDao(db: FitnessDatabase): SetupDao = db.setupDao()
 }
 
 @Module

@@ -1,8 +1,9 @@
 package com.fitnessapp.core.domain.repository
 
-import com.fitnessapp.core.domain.calc.ExerciseProgress
+import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.Readiness
 import com.fitnessapp.core.domain.model.Equipment
+import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.MuscleGroup
 import com.fitnessapp.core.domain.model.Program
@@ -10,6 +11,7 @@ import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.ProgramTemplate
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.SessionSummary
+import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
 
@@ -18,7 +20,19 @@ interface ExerciseRepository {
     suspend fun add(name: String, muscleGroup: MuscleGroup, equipment: Equipment): Exercise
     suspend fun delete(id: String)
 
-    /** Inserts any built-in exercises that aren't in the database yet. */
+    /** The exercise's equipment setups, the default one first. */
+    fun observeSetups(exerciseId: String): Flow<List<EquipmentSetup>>
+
+    /** Creates the setup when its ID is blank, otherwise updates it; returns the ID. */
+    suspend fun saveSetup(setup: EquipmentSetup): String
+
+    /**
+     * Deletes a setup that has no logged sets; exercises currently on it move to the default
+     * setup. Returns false, deleting nothing, when sets were logged on it or it is the default.
+     */
+    suspend fun deleteSetup(setup: EquipmentSetup): Boolean
+
+    /** Inserts any built-in exercises, and default setups, that aren't in the database yet. */
     suspend fun ensureSeeded()
 }
 
@@ -39,19 +53,28 @@ interface WorkoutRepository {
     /** Start time of the most recent session per program day ID. */
     fun observeLastTrainedByDay(): Flow<Map<String, Long>>
 
-    fun observeExerciseProgress(exerciseId: String): Flow<ExerciseProgress>
+    /** Every logged set of the exercise across all its setups, oldest first. */
+    fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>>
 
     suspend fun finishSession(sessionId: String)
     suspend fun deleteSession(sessionId: String)
 
+    /** Adds the exercise on the setup it was last done on. */
     suspend fun addExercise(sessionId: String, exerciseId: String)
+    suspend fun changeSetup(sessionExerciseId: String, setupId: String)
     suspend fun removeSessionExercise(sessionExerciseId: String)
 
     /** Moves an exercise within its session by [delta] positions (negative = earlier). */
     suspend fun moveSessionExercise(sessionExerciseId: String, delta: Int)
 
-    suspend fun addSet(sessionExerciseId: String, weightKg: Double, reps: Int, rpe: Double?)
-    suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double?)
+    /**
+     * [value] is entered the way the exercise's setup records it: a weight, plates per side
+     * (the setup's base weight is added), or a level; [unit] is ignored for levels.
+     */
+    suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?)
+
+    /** Keeps the set's mode and base weight. */
+    suspend fun updateSet(setId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?)
     suspend fun deleteSet(setId: String)
 }
 

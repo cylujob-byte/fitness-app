@@ -36,24 +36,33 @@ data class LoggedSet(
     val id: String,
     val sessionExerciseId: String,
     val orderIndex: Int,
-    val weightKg: Double,
+    val load: Load,
     val reps: Int,
     val rpe: Double?,
     val completedAt: Long,
-)
+) {
+    val weightKg: Double get() = load.totalKg
+}
 
 /** One exercise performed within a session, with its sets and the sets from the last time it was done. */
 data class SessionExercise(
     val id: String,
     val exercise: Exercise,
+    val setup: EquipmentSetup,
+    /** Every setup of this exercise, to switch between. */
+    val setups: List<EquipmentSetup>,
     val orderIndex: Int,
     val sets: List<LoggedSet>,
     val previousSets: List<LoggedSet>,
+    /** When [previousSets] is empty: the last time this exercise was done on another setup. */
+    val otherSetupReference: SetupReference? = null,
     /** Suggestion to go up in weight, based on the sessions before this one. */
     val advice: ProgressionAdvice? = null,
-    /** Best e1RM for this exercise before this session, for PR detection. */
-    val previousBestE1rm: Double = 0.0,
+    /** Best [com.fitnessapp.core.domain.calc.ExerciseProgress.prScore] on this setup before this session. */
+    val previousBest: Double = 0.0,
 )
+
+data class SetupReference(val setup: EquipmentSetup, val sets: List<LoggedSet>)
 
 data class SessionDetail(
     val session: WorkoutSession,

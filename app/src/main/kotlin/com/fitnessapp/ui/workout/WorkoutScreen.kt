@@ -55,6 +55,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun WorkoutScreen(
     onBack: () -> Unit,
+    /** After the workout is finished with sets logged. */
+    onFinished: () -> Unit,
     onOpenExercise: (String) -> Unit,
     viewModel: WorkoutViewModel = hiltViewModel(),
 ) {
@@ -77,6 +79,7 @@ fun WorkoutScreen(
             readiness = readiness,
             viewModel = viewModel,
             onBack = onBack,
+            onFinished = onFinished,
             onOpenExercise = onOpenExercise,
         )
     }
@@ -92,6 +95,7 @@ private fun WorkoutContent(
     readiness: WorkoutReadiness?,
     viewModel: WorkoutViewModel,
     onBack: () -> Unit,
+    onFinished: () -> Unit,
     onOpenExercise: (String) -> Unit,
 ) {
     val session = detail.session
@@ -242,7 +246,7 @@ private fun WorkoutContent(
             confirmButton = {
                 TextButton(onClick = {
                     showFinish = false
-                    if (hasSets) viewModel.finish(onBack) else viewModel.discard(onBack)
+                    if (hasSets) viewModel.finish(onFinished) else viewModel.discard(onBack)
                 }) { Text(if (hasSets) "完成" else "捨棄") }
             },
             dismissButton = { TextButton(onClick = { showFinish = false }) { Text("繼續訓練") } },

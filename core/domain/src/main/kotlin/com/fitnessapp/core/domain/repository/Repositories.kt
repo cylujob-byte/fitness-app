@@ -2,6 +2,7 @@ package com.fitnessapp.core.domain.repository
 
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.Readiness
+import com.fitnessapp.core.domain.model.BodyPhoto
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
@@ -121,4 +122,14 @@ interface HealthRepository {
 
     /** Readiness for a workout starting at [at] (epoch millis); null when Health Connect isn't ready. */
     suspend fun readiness(at: Long): Readiness?
+}
+
+interface PhotoRepository {
+    /** Newest first. */
+    fun observePhotos(): Flow<List<BodyPhoto>>
+
+    suspend fun add(uri: String, takenAt: Long, sessionId: String?)
+
+    /** Removes the photo from the app and deletes the image from the gallery. */
+    suspend fun delete(photo: BodyPhoto)
 }

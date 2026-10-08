@@ -69,3 +69,9 @@ fun formatDaysAgo(epochMillis: Long, now: Long = System.currentTimeMillis()): St
         else -> "$days 天前"
     }
 }
+
+private val shortDateFormatter = DateTimeFormatter.ofPattern("M/d", Locale.TAIWAN)
+
+/** "10/8" */
+fun formatShortDate(epochMillis: Long): String =
+    shortDateFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))

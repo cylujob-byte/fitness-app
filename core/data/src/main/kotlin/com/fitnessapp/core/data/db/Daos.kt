@@ -321,3 +321,22 @@ interface ProgramDao {
     @Query("UPDATE pool_exercises SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDeletePoolExercise(id: String, now: Long)
 }
+
+@Dao
+interface PhotoDao {
+    @Query(
+        """
+        SELECT p.*, s.title AS session_title FROM body_photos p
+        LEFT JOIN workout_sessions s ON s.id = p.session_id
+        WHERE p.deleted = 0
+        ORDER BY p.taken_at DESC
+        """
+    )
+    fun observeAll(): Flow<List<BodyPhotoRow>>
+
+    @Upsert
+    suspend fun upsert(photo: BodyPhotoEntity)
+
+    @Query("UPDATE body_photos SET deleted = 1, updated_at = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+}

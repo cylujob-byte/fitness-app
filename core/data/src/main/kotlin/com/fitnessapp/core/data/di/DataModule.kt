@@ -7,10 +7,12 @@ import com.fitnessapp.core.data.db.FitnessDatabase
 import com.fitnessapp.core.data.db.SetupDao
 import com.fitnessapp.core.data.health.HealthConnectRepository
 import com.fitnessapp.core.data.repository.ExerciseRepositoryImpl
+import com.fitnessapp.core.data.repository.PhotoRepositoryImpl
 import com.fitnessapp.core.data.repository.ProgramRepositoryImpl
 import com.fitnessapp.core.data.repository.WorkoutRepositoryImpl
 import com.fitnessapp.core.domain.repository.ExerciseRepository
 import com.fitnessapp.core.domain.repository.HealthRepository
+import com.fitnessapp.core.domain.repository.PhotoRepository
 import com.fitnessapp.core.domain.repository.ProgramRepository
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import dagger.Binds
@@ -56,4 +58,8 @@ internal abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindHealthRepository(impl: HealthConnectRepository): HealthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPhotoRepository(impl: PhotoRepositoryImpl): PhotoRepository
 }

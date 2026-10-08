@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProgramDayEntity::class,
         PoolExerciseEntity::class,
         EquipmentSetupEntity::class,
+        BodyPhotoEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // v2: programs, program days, planned exercises; program/target columns on sessions.
@@ -30,6 +31,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 3, to = 4, spec = FitnessDatabase.SetupsMigration::class),
         // v5: warm-up flag on sets.
         AutoMigration(from = 4, to = 5),
+        // v6: body progress photos.
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -39,6 +42,7 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun loggedSetDao(): LoggedSetDao
     abstract fun programDao(): ProgramDao
     abstract fun setupDao(): SetupDao
+    abstract fun photoDao(): PhotoDao
 
     @RenameTable(fromTableName = "planned_exercises", toTableName = "pool_exercises")
     @DeleteColumn.Entries(

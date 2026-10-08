@@ -160,3 +160,21 @@ data class DayLastTrainedRow(
     @ColumnInfo(name = "day_id") val dayId: String,
     @ColumnInfo(name = "started_at") val startedAt: Long,
 )
+
+@Entity(
+    tableName = "body_photos",
+    indices = [Index("session_id")],
+)
+data class BodyPhotoEntity(
+    @PrimaryKey val id: String,
+    val uri: String,
+    @ColumnInfo(name = "taken_at") val takenAt: Long,
+    @ColumnInfo(name = "session_id") val sessionId: String?,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
+data class BodyPhotoRow(
+    @Embedded val photo: BodyPhotoEntity,
+    @ColumnInfo(name = "session_title") val sessionTitle: String?,
+)

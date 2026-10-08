@@ -1,6 +1,7 @@
 package com.fitnessapp.core.data.db
 
 import com.fitnessapp.core.domain.calc.HistorySet
+import com.fitnessapp.core.domain.model.BodyPhoto
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
@@ -80,4 +81,12 @@ internal fun EquipmentSetup.toEntity(createdAt: Long, updatedAt: Long) = Equipme
     maxLevel = maxLevel,
     createdAt = createdAt,
     updatedAt = updatedAt,
+)
+
+internal fun BodyPhotoRow.toDomain() = BodyPhoto(
+    id = photo.id,
+    uri = photo.uri,
+    takenAt = photo.takenAt,
+    sessionId = photo.sessionId,
+    sessionTitle = sessionTitle,
 )

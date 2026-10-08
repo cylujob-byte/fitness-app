@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -22,9 +23,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.fitnessapp.ui.exercises.ExerciseDetailScreen
 import com.fitnessapp.ui.exercises.ExerciseLibraryScreen
 import com.fitnessapp.ui.home.HomeScreen
+import com.fitnessapp.ui.photos.PhotoCaptureScreen
+import com.fitnessapp.ui.photos.PhotoCompareScreen
+import com.fitnessapp.ui.photos.PhotosScreen
 import com.fitnessapp.ui.programs.ProgramEditorScreen
 import com.fitnessapp.ui.programs.ProgramsScreen
 import com.fitnessapp.ui.workout.WorkoutScreen
@@ -36,6 +41,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object ProgramsRoute
 @Serializable data class ProgramEditorRoute(val programId: String)
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)
+@Serializable data object PhotosRoute
+
+/** [sessionId] is the workout just finished, when the photo is taken after one. */
+@Serializable data class PhotoCaptureRoute(val sessionId: String? = null)
+@Serializable data class PhotoCompareRoute(val beforeId: String, val afterId: String)
 
 private data class TopLevelDestination(val route: Any, val label: String, val icon: ImageVector)
 
@@ -43,6 +53,7 @@ private val topLevelDestinations = listOf(
     TopLevelDestination(HomeRoute, "首頁", Icons.Filled.Home),
     TopLevelDestination(ProgramsRoute, "課表", Icons.Filled.DateRange),
     TopLevelDestination(ExercisesRoute, "動作庫", Icons.AutoMirrored.Filled.List),
+    TopLevelDestination(PhotosRoute, "照片", Icons.Filled.Face),
 )
 
 @Composable
@@ -91,9 +102,16 @@ fun FitnessNavHost() {
             composable<ExercisesRoute> {
                 ExerciseLibraryScreen(onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) })
             }
-            composable<WorkoutRoute> {
+            composable<WorkoutRoute> { entry ->
+                val sessionId = entry.toRoute<WorkoutRoute>().sessionId
                 WorkoutScreen(
                     onBack = { navController.popBackStack() },
+                    // After a workout, prompt for today's photo in place of the workout screen.
+                    onFinished = {
+                        navController.navigate(PhotoCaptureRoute(sessionId)) {
+                            popUpTo<WorkoutRoute> { inclusive = true }
+                        }
+                    },
                     onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
                 )
             }
@@ -102,6 +120,18 @@ fun FitnessNavHost() {
             }
             composable<ExerciseDetailRoute> {
                 ExerciseDetailScreen(onBack = { navController.popBackStack() })
+            }
+            composable<PhotosRoute> {
+                PhotosScreen(
+                    onCapture = { navController.navigate(PhotoCaptureRoute()) },
+                    onCompare = { before, after -> navController.navigate(PhotoCompareRoute(before, after)) },
+                )
+            }
+            composable<PhotoCaptureRoute> {
+                PhotoCaptureScreen(onDone = { navController.popBackStack() })
+            }
+            composable<PhotoCompareRoute> {
+                PhotoCompareScreen(onBack = { navController.popBackStack() })
             }
         }
     }

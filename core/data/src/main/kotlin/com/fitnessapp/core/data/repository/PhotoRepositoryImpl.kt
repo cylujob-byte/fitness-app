@@ -25,13 +25,14 @@ internal class PhotoRepositoryImpl @Inject constructor(
     override fun observePhotos(): Flow<List<BodyPhoto>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
-    override suspend fun add(uri: String, takenAt: Long, sessionId: String?) {
+    override suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float) {
         dao.upsert(
             BodyPhotoEntity(
                 id = UUID.randomUUID().toString(),
                 uri = uri,
                 takenAt = takenAt,
                 sessionId = sessionId,
+                zoomRatio = zoomRatio,
                 updatedAt = System.currentTimeMillis(),
             )
         )

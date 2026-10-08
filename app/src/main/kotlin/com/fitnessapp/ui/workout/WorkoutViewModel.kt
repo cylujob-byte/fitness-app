@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fitnessapp.core.domain.calc.Readiness
 import com.fitnessapp.core.domain.calc.ReadinessLevel
+import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
+import com.fitnessapp.core.domain.model.MuscleGroup
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.WeightUnit
@@ -100,6 +102,12 @@ class WorkoutViewModel @Inject constructor(
     }
 
     fun addExercise(exercise: Exercise) = launch { workoutRepository.addExercise(sessionId, exercise.id) }
+
+    /** Adds a new exercise to the library and to this workout; program pools are left alone. */
+    fun createExercise(name: String, muscleGroup: MuscleGroup, equipment: Equipment) = launch {
+        val exercise = exerciseRepository.add(name, muscleGroup, equipment)
+        workoutRepository.addExercise(sessionId, exercise.id)
+    }
 
     fun removeExercise(sessionExerciseId: String) = launch { workoutRepository.removeSessionExercise(sessionExerciseId) }
 

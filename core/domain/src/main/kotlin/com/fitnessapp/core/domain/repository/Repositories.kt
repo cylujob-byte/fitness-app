@@ -128,7 +128,7 @@ interface PhotoRepository {
     /** Newest first. */
     fun observePhotos(): Flow<List<BodyPhoto>>
 
-    suspend fun add(uri: String, takenAt: Long, sessionId: String?)
+    suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float)
 
     /** Removes the photo from the app and deletes the image from the gallery. */
     suspend fun delete(photo: BodyPhoto)

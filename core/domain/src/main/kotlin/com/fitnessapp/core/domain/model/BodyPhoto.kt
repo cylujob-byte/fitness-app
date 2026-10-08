@@ -10,4 +10,6 @@ data class BodyPhoto(
     val sessionId: String? = null,
     /** That workout's title, e.g. "胸+三頭". */
     val sessionTitle: String? = null,
+    /** Camera zoom it was taken at, e.g. 0.5 for ultra-wide. */
+    val zoomRatio: Float = 1f,
 )

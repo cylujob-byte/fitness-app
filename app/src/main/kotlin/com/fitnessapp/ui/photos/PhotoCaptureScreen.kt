@@ -8,10 +8,12 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -19,6 +21,8 @@ import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,18 +62,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Photos are 3:4 portrait in both the preview and the saved image, so the overlay lines up. */
 private val resolutionSelector = ResolutionSelector.Builder()
@@ -94,8 +101,31 @@ fun PhotoCaptureScreen(
     }
     LaunchedEffect(Unit) { if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA) }
 
-    val ghost by viewModel.ghost.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ghost = uiState.ghost
     var ghostAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
+
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var zoomRange by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
+    /** The chosen zoom; NaN until it is taken from the last photo. */
+    var zoom by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    LaunchedEffect(uiState.loaded) {
+        if (uiState.loaded && zoom.isNaN()) zoom = uiState.ghost?.zoomRatio ?: 1f
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(camera) {
+        val zoomState = camera?.cameraInfo?.zoomState
+        val observer = Observer<ZoomState> { zoomRange = it.minZoomRatio..it.maxZoomRatio }
+        zoomState?.observe(lifecycleOwner, observer)
+        onDispose { zoomState?.removeObserver(observer) }
+    }
+    LaunchedEffect(camera, zoomRange, zoom) {
+        val range = zoomRange ?: return@LaunchedEffect
+        if (zoom.isNaN()) return@LaunchedEffect
+        // Last time's zoom may be out of range, e.g. if the ultra-wide stopped being available.
+        val clamped = zoom.coerceIn(range)
+        if (clamped != zoom) zoom = clamped else camera?.cameraControl?.setZoomRatio(clamped)
+    }
     var saving by remember { mutableStateOf(false) }
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -118,7 +148,7 @@ fun PhotoCaptureScreen(
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Black)) {
                 if (hasPermission) {
-                    CameraPreview(imageCapture, Modifier.fillMaxSize())
+                    CameraPreview(imageCapture, onCamera = { camera = it }, modifier = Modifier.fillMaxSize())
                 } else {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("需要相機權限才能拍照", color = Color.White)
@@ -142,6 +172,28 @@ fun PhotoCaptureScreen(
                     Modifier.align(Alignment.Center).fillMaxHeight().width(1.dp)
                         .background(Color.White.copy(alpha = 0.6f))
                 )
+                // Pinch to zoom anywhere on the preview.
+                Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectTransformGestures { _, _, gestureZoom, _ ->
+                            val range = zoomRange
+                            if (range != null && !zoom.isNaN()) zoom = (zoom * gestureZoom).coerceIn(range)
+                        }
+                    }
+                )
+                zoomRange?.takeIf { hasPermission && !zoom.isNaN() }?.let { range ->
+                    ZoomButtons(
+                        zoom = zoom,
+                        range = range,
+                        onZoom = { zoom = it.coerceIn(range) },
+                        onUnsupported = { preset ->
+                            val message = if (preset < 1f) "這支手機沒有開放超廣角鏡頭給 App 使用"
+                            else "這支手機的相機最多只能放大到 ${formatZoom(range.endInclusive)}"
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    )
+                }
             }
 
             if (ghost != null) {
@@ -170,7 +222,7 @@ fun PhotoCaptureScreen(
                             capture(
                                 imageCapture = imageCapture,
                                 context = context,
-                                onSaved = { uri -> viewModel.save(uri, onDone) },
+                                onSaved = { uri -> viewModel.save(uri, zoom.takeUnless { it.isNaN() } ?: 1f, onDone) },
                                 onError = {
                                     saving = false
                                     Toast.makeText(context, "拍照失敗，請再試一次", Toast.LENGTH_SHORT).show()
@@ -188,8 +240,60 @@ fun PhotoCaptureScreen(
     }
 }
 
+private val zoomPresets = listOf(0.5f, 1f, 2f)
+
+/**
+ * Quick zoom buttons like the system camera: the one in use shows the actual zoom. A preset the
+ * camera can't reach is greyed out; the ultra-wide is only offered when the phone exposes it.
+ */
 @Composable
-private fun CameraPreview(imageCapture: ImageCapture, modifier: Modifier = Modifier) {
+private fun ZoomButtons(
+    zoom: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onZoom: (Float) -> Unit,
+    onUnsupported: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Some ultra-wides bottom out at 0.6x; the 0.5x button still means "widest".
+    fun supported(preset: Float) = if (preset < 1f) range.start < 0.95f else range.endInclusive >= preset
+    val active = zoomPresets.indexOfLast { supported(it) && zoom >= it.coerceIn(range) - 0.01f }
+
+    Row(
+        modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        zoomPresets.forEachIndexed { index, preset ->
+            val enabled = supported(preset)
+            val selected = index == active
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(if (selected) Color.White.copy(alpha = 0.25f) else Color.Transparent, CircleShape)
+                    .clickable { if (enabled) onZoom(preset) else onUnsupported(preset) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    formatZoom(if (selected) zoom else preset),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        !enabled -> Color.White.copy(alpha = 0.35f)
+                        selected -> Color(0xFFFFD54F)
+                        else -> Color.White
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** "1x", "2x", "0.5x", "1.3x". */
+private fun formatZoom(zoom: Float): String {
+    val tenths = (zoom * 10).roundToInt()
+    return if (tenths % 10 == 0) "${tenths / 10}x" else "${tenths / 10}.${tenths % 10}x"
+}
+
+@Composable
+private fun CameraPreview(imageCapture: ImageCapture, onCamera: (Camera) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
@@ -203,7 +307,7 @@ private fun CameraPreview(imageCapture: ImageCapture, modifier: Modifier = Modif
         preview.surfaceProvider = previewView.surfaceProvider
         provider.unbindAll()
         // Rear camera: it faces the mirror while the screen faces you.
-        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+        onCamera(provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture))
     }
     DisposableEffect(lifecycleOwner) {
         onDispose { ProcessCameraProvider.getInstance(context).get().unbindAll() }

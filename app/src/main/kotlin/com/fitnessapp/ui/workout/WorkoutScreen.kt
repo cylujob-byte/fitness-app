@@ -233,6 +233,10 @@ private fun WorkoutContent(
                 viewModel.addExercise(it)
                 showPicker = false
             },
+            onCreate = { name, muscle, equipment ->
+                viewModel.createExercise(name, muscle, equipment)
+                showPicker = false
+            },
             onDismiss = { showPicker = false },
         )
     }

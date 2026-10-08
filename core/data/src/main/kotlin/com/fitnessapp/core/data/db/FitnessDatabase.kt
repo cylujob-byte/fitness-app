@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EquipmentSetupEntity::class,
         BodyPhotoEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         // v2: programs, program days, planned exercises; program/target columns on sessions.
@@ -33,6 +33,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 4, to = 5),
         // v6: body progress photos.
         AutoMigration(from = 5, to = 6),
+        // v7: camera zoom on body photos.
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {

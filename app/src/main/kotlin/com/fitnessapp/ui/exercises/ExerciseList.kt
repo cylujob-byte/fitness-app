@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
@@ -42,6 +43,11 @@ fun ExerciseList(
     contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
     /** When set, each row shows a checkbox reflecting membership in this set. */
     selectedIds: Set<String>? = null,
+    /**
+     * When set, the list starts with a row for creating a new exercise, named after the search
+     * text. Hidden while an exercise with exactly that name exists.
+     */
+    onCreate: ((String) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val grouped = remember(exercises, query) {
@@ -66,6 +72,24 @@ fun ExerciseList(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
         LazyColumn(contentPadding = contentPadding) {
+            val name = query.trim()
+            if (onCreate != null && exercises.none { it.name.equals(name, ignoreCase = true) }) {
+                item(key = "create") {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                if (name.isEmpty()) "建立新動作" else "建立「$name」",
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        modifier = Modifier.combinedClickable(onClick = { onCreate(name) }),
+                    )
+                    HorizontalDivider()
+                }
+            }
             grouped.forEach { (muscle, list) ->
                 stickyHeader(key = "header-${muscle.name}") {
                     Text(

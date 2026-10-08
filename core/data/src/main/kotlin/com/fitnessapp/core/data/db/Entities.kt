@@ -170,6 +170,8 @@ data class BodyPhotoEntity(
     val uri: String,
     @ColumnInfo(name = "taken_at") val takenAt: Long,
     @ColumnInfo(name = "session_id") val sessionId: String?,
+    /** Camera zoom it was taken at; photos from before v7 count as 1x. */
+    @ColumnInfo(name = "zoom_ratio", defaultValue = "1.0") val zoomRatio: Float = 1f,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
 )

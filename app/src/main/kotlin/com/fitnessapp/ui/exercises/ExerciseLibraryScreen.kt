@@ -69,6 +69,7 @@ fun ExerciseLibraryScreen(
 
     if (showAddDialog) {
         AddExerciseDialog(
+            existing = exercises,
             onDismiss = { showAddDialog = false },
             onConfirm = { name, muscle, equipment ->
                 viewModel.add(name, muscle, equipment)
@@ -98,8 +99,14 @@ fun ExerciseLibraryScreen(
 fun AddExerciseDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, MuscleGroup, Equipment) -> Unit,
+    initialName: String = "",
+    /** Used to stop a second exercise with the same name. */
+    existing: List<Exercise> = emptyList(),
+    /** When set, a name already in [existing] offers to use that exercise instead. */
+    onUseExisting: ((Exercise) -> Unit)? = null,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    val duplicate = existing.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
     var muscle by rememberSaveable { mutableStateOf(MuscleGroup.CHEST) }
     var equipment by rememberSaveable { mutableStateOf(Equipment.BARBELL) }
 
@@ -112,6 +119,8 @@ fun AddExerciseDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("名稱") },
+                    isError = duplicate != null,
+                    supportingText = duplicate?.let { { Text("動作庫已有「${it.name}」") } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -130,7 +139,14 @@ fun AddExerciseDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, muscle, equipment) }, enabled = name.isNotBlank()) { Text("新增") }
+            if (duplicate != null && onUseExisting != null) {
+                TextButton(onClick = { onUseExisting(duplicate) }) { Text("改用這個") }
+            } else {
+                TextButton(
+                    onClick = { onConfirm(name.trim(), muscle, equipment) },
+                    enabled = name.isNotBlank() && duplicate == null,
+                ) { Text("新增") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

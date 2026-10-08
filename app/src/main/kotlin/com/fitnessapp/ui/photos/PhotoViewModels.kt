@@ -26,6 +26,13 @@ class PhotosViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
+data class PhotoCaptureUiState(
+    /** False until the photos have loaded, so "no photo yet" isn't mistaken for "still loading". */
+    val loaded: Boolean = false,
+    /** The latest photo, overlaid on the preview to line up with; its zoom is the starting zoom. */
+    val ghost: BodyPhoto? = null,
+)
+
 @HiltViewModel
 class PhotoCaptureViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -34,14 +41,13 @@ class PhotoCaptureViewModel @Inject constructor(
 
     private val sessionId = savedStateHandle.toRoute<PhotoCaptureRoute>().sessionId
 
-    /** The latest photo, overlaid on the preview to line up with. */
-    val ghost: StateFlow<BodyPhoto?> = photoRepository.observePhotos()
-        .map { it.firstOrNull() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val uiState: StateFlow<PhotoCaptureUiState> = photoRepository.observePhotos()
+        .map { PhotoCaptureUiState(loaded = true, ghost = it.firstOrNull()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhotoCaptureUiState())
 
-    fun save(uri: String, onSaved: () -> Unit) {
+    fun save(uri: String, zoomRatio: Float, onSaved: () -> Unit) {
         viewModelScope.launch {
-            photoRepository.add(uri, System.currentTimeMillis(), sessionId)
+            photoRepository.add(uri, System.currentTimeMillis(), sessionId, zoomRatio)
             onSaved()
         }
     }

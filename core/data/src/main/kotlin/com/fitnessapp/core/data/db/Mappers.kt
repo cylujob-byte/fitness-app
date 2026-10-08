@@ -89,4 +89,5 @@ internal fun BodyPhotoRow.toDomain() = BodyPhoto(
     takenAt = photo.takenAt,
     sessionId = photo.sessionId,
     sessionTitle = sessionTitle,
+    zoomRatio = photo.zoomRatio,
 )

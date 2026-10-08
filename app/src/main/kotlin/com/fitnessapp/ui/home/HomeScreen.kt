@@ -1,5 +1,8 @@
 package com.fitnessapp.ui.home
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,8 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionSummary
@@ -41,6 +47,7 @@ import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
 import com.fitnessapp.ui.common.formatTime
 import com.fitnessapp.ui.common.formatWeight
+import com.fitnessapp.ui.readiness.ReadinessCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +56,16 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val health by viewModel.health.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { viewModel.refreshHealth() }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshHealth()
+        onPauseOrDispose {}
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("健身助手") }) },
@@ -59,6 +76,19 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                ReadinessCard(
+                    availability = health.availability,
+                    readiness = health.readiness,
+                    onConnect = { permissionLauncher.launch(viewModel.healthPermissions) },
+                    onInstall = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(HEALTH_CONNECT_STORE_URI)).setPackage("com.android.vending"),
+                        )
+                    },
+                )
+            }
+
             item {
                 TodayCard(
                     state = state,
@@ -185,3 +215,6 @@ private fun Stat(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+private const val HEALTH_CONNECT_STORE_URI =
+    "market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"

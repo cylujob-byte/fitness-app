@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fitnessapp.core.domain.calc.E1rm
 import com.fitnessapp.core.domain.calc.ProgressionAdvice
+import com.fitnessapp.core.domain.calc.RpeAlert
+import com.fitnessapp.core.domain.calc.RpeCheck
+import com.fitnessapp.core.domain.calc.WeightAdjustment
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.ui.common.formatRpe
@@ -51,6 +54,11 @@ fun ExerciseCard(
     sessionExercise: SessionExercise,
     isFirst: Boolean,
     isLast: Boolean,
+    isActive: Boolean,
+    /** Today's readiness is poor: start lighter than last time. */
+    reduceWeights: Boolean,
+    /** Today's readiness isn't good: don't suggest going up. */
+    suppressAdvice: Boolean,
     onLogSet: (Double, Int, Double?) -> Unit,
     onEditSet: (LoggedSet) -> Unit,
     onOpenExercise: () -> Unit,
@@ -60,12 +68,28 @@ fun ExerciseCard(
     val exercise = sessionExercise.exercise
     val sets = sessionExercise.sets
     val previous = sessionExercise.previousSets
-    val advice = sessionExercise.advice
+    val advice = sessionExercise.advice?.takeIf { !suppressAdvice }
     val prSetIds = remember(sets, sessionExercise.previousBestE1rm) {
         prSetIds(sets, sessionExercise.previousBestE1rm)
     }
     var menuOpen by remember { mutableStateOf(false) }
     var adviceApplied by rememberSaveable(sessionExercise.id) { mutableStateOf(false) }
+    val rpeAlert = remember(sets, previous, isActive) {
+        if (isActive) RpeCheck.check(sets, previous, exercise.equipment) else null
+    }
+    var rpeApplied by rememberSaveable(sessionExercise.id, sets.size) { mutableStateOf(false) }
+
+    // Prefill with the last set from today, otherwise the matching set from last time.
+    val reference = sets.lastOrNull() ?: previous.getOrNull(sets.size) ?: previous.lastOrNull()
+    val readinessKg = reference?.takeIf { reduceWeights && sets.isEmpty() }
+        ?.let { WeightAdjustment.reduce(it.weightKg, exercise.equipment) }
+    val overrideWeight = when {
+        rpeAlert != null && rpeApplied -> rpeAlert.suggestedKg
+        readinessKg != null -> readinessKg
+        // An applied increase replaces the weight for every set from here on.
+        adviceApplied -> advice?.suggestedKg?.takeIf { sets.isEmpty() || sets.last().weightKg < it }
+        else -> null
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
@@ -110,6 +134,15 @@ fun ExerciseCard(
                 )
             }
 
+            if (readinessKg != null && reference != null) {
+                Text(
+                    "依今日狀態調降：上次 ${formatWeight(reference.weightKg)} kg → ${formatWeight(readinessKg)} kg",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+                )
+            }
+
             if (advice != null && sets.isEmpty()) {
                 AdviceRow(
                     advice = advice,
@@ -139,14 +172,19 @@ fun ExerciseCard(
                 }
             }
 
-            // Prefill with the last set from today, otherwise the matching set from last time.
-            // An applied increase replaces the weight for every set from here on.
-            val reference = sets.lastOrNull() ?: previous.getOrNull(sets.size) ?: previous.lastOrNull()
-            val overrideWeight = advice?.suggestedKg?.takeIf { adviceApplied }
+            rpeAlert?.let {
+                RpeAlertRow(
+                    alert = it,
+                    applied = rpeApplied,
+                    onApply = { rpeApplied = true },
+                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+                )
+            }
+
             SetInputRow(
-                key = "${sessionExercise.id}-${sets.size}-$adviceApplied",
+                key = "${sessionExercise.id}-${sets.size}-$overrideWeight",
                 initial = reference,
-                overrideWeight = overrideWeight?.takeIf { sets.isEmpty() || sets.last().weightKg < it },
+                overrideWeight = overrideWeight,
                 onSubmit = onLogSet,
                 modifier = Modifier.padding(top = 8.dp, end = 8.dp),
             )
@@ -168,6 +206,26 @@ private fun AdviceRow(advice: ProgressionAdvice, applied: Boolean, onApply: () -
                     (advice.maxRpe?.let { "（RPE ≤ ${formatRpe(it)}）" } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onApply, enabled = !applied) { Text(if (applied) "已套用" else "套用") }
+        }
+    }
+}
+
+@Composable
+private fun RpeAlertRow(alert: RpeAlert, applied: Boolean, onApply: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "這組 RPE ${formatRpe(alert.rpe)}，上次同樣 ${formatWeight(alert.weightKg)} kg × ${alert.reps} 是 RPE ${formatRpe(alert.usualRpe)}，" +
+                    "今天狀態可能較差。建議下一組 ${formatWeight(alert.suggestedKg)} kg",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onApply, enabled = !applied) { Text(if (applied) "已套用" else "套用") }

@@ -34,6 +34,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.androidx.health.connect.client)
 
     testImplementation(libs.junit)
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -45,6 +46,7 @@ import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
+import com.fitnessapp.ui.readiness.ReadinessBanner
 import kotlinx.coroutines.delay
 
 @Composable
@@ -57,6 +59,7 @@ fun WorkoutScreen(
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
     val pools by viewModel.pools.collectAsStateWithLifecycle()
     val restState by viewModel.restTimerState.collectAsStateWithLifecycle()
+    val readiness by viewModel.readinessState.collectAsStateWithLifecycle()
 
     when (val s = state) {
         WorkoutUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -68,6 +71,7 @@ fun WorkoutScreen(
             exercises = exercises,
             pools = pools,
             restState = restState,
+            readiness = readiness,
             viewModel = viewModel,
             onBack = onBack,
             onOpenExercise = onOpenExercise,
@@ -82,6 +86,7 @@ private fun WorkoutContent(
     exercises: List<Exercise>,
     pools: List<ProgramDay>?,
     restState: RestTimer.State?,
+    readiness: WorkoutReadiness?,
     viewModel: WorkoutViewModel,
     onBack: () -> Unit,
     onOpenExercise: (String) -> Unit,
@@ -166,12 +171,18 @@ private fun WorkoutContent(
             }
         },
     ) { padding ->
+        val banner: (@Composable () -> Unit)? = readiness?.takeIf { session.isActive }?.let { r ->
+            { ReadinessBanner(r.readiness, r.overridden, viewModel::setReadinessOverridden) }
+        }
         if (detail.exercises.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text(
-                    "點右下角「新增動作」開始記錄",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                banner?.invoke()
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        "點右下角「新增動作」開始記錄",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -179,11 +190,15 @@ private fun WorkoutContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                banner?.let { item(key = "readiness") { it() } }
                 itemsIndexed(detail.exercises, key = { _, se -> se.id }) { index, sessionExercise ->
                     ExerciseCard(
                         sessionExercise = sessionExercise,
                         isFirst = index == 0,
                         isLast = index == detail.exercises.lastIndex,
+                        isActive = session.isActive,
+                        reduceWeights = readiness?.reduceWeights == true,
+                        suppressAdvice = readiness?.suppressAdvice == true,
                         onMove = { viewModel.moveExercise(sessionExercise.id, it) },
                         onLogSet = { w, r, rpe -> viewModel.logSet(sessionExercise.id, w, r, rpe) },
                         onEditSet = { editing = it },

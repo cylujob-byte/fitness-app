@@ -4,23 +4,37 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.fitnessapp.core.domain.calc.Readiness
+import com.fitnessapp.core.domain.calc.ReadinessLevel
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.repository.ExerciseRepository
+import com.fitnessapp.core.domain.repository.HealthRepository
 import com.fitnessapp.core.domain.repository.ProgramRepository
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import com.fitnessapp.ui.navigation.WorkoutRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class WorkoutReadiness(val readiness: Readiness, val overridden: Boolean) {
+    /** Lower the first set's prefilled weight. */
+    val reduceWeights: Boolean get() = !overridden && readiness.level == ReadinessLevel.POOR
+
+    /** Hide the weight-increase advice. */
+    val suppressAdvice: Boolean get() = !overridden
+}
 
 sealed interface WorkoutUiState {
     data object Loading : WorkoutUiState
@@ -30,11 +44,12 @@ sealed interface WorkoutUiState {
 
 @HiltViewModel
 class WorkoutViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val workoutRepository: WorkoutRepository,
     exerciseRepository: ExerciseRepository,
     programRepository: ProgramRepository,
     private val restTimer: RestTimer,
+    healthRepository: HealthRepository,
 ) : ViewModel() {
 
     private val sessionId = savedStateHandle.toRoute<WorkoutRoute>().sessionId
@@ -60,6 +75,27 @@ class WorkoutViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val restTimerState: StateFlow<RestTimer.State?> = restTimer.state
+
+    private val readiness = MutableStateFlow<Readiness?>(null)
+
+    /** Set when the user chooses to train as usual despite today's readiness. */
+    private val readinessOverridden = savedStateHandle.getStateFlow(KEY_READINESS_OVERRIDDEN, false)
+
+    /** How today's readiness shapes this workout; only for an in-progress session with a calibrated baseline. */
+    val readinessState: StateFlow<WorkoutReadiness?> = combine(readiness, readinessOverridden) { r, overridden ->
+        r?.takeIf { it.isCalibrated && it.level != ReadinessLevel.GOOD }?.let { WorkoutReadiness(it, overridden) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch {
+            val session = workoutRepository.observeSessionDetail(sessionId).filterNotNull().first().session
+            if (session.isActive) readiness.value = healthRepository.readiness(session.startedAt)
+        }
+    }
+
+    fun setReadinessOverridden(overridden: Boolean) {
+        savedStateHandle[KEY_READINESS_OVERRIDDEN] = overridden
+    }
 
     fun addExercise(exercise: Exercise) = launch { workoutRepository.addExercise(sessionId, exercise.id) }
 
@@ -96,5 +132,9 @@ class WorkoutViewModel @Inject constructor(
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
+    }
+
+    private companion object {
+        const val KEY_READINESS_OVERRIDDEN = "readinessOverridden"
     }
 }

@@ -33,6 +33,8 @@ data class SessionEntity(
     val title: String? = null,
     @ColumnInfo(name = "program_id") val programId: String? = null,
     @ColumnInfo(name = "program_day_id") val programDayId: String? = null,
+    @ColumnInfo(name = "health_synced_at") val healthSyncedAt: Long? = null,
+    @ColumnInfo(name = "calories_kcal") val caloriesKcal: Double? = null,
 )
 
 @Entity(
@@ -174,6 +176,28 @@ data class BodyPhotoEntity(
     @ColumnInfo(name = "zoom_ratio", defaultValue = "1.0") val zoomRatio: Float = 1f,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+)
+
+@Entity(tableName = "body_weights")
+data class BodyWeightEntity(
+    @PrimaryKey val id: String,
+    val value: Double,
+    val unit: String,
+    @ColumnInfo(name = "weight_kg") val weightKg: Double,
+    @ColumnInfo(name = "measured_at") val measuredAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
+/** A working set with its exercise, for the workout review. */
+data class ReviewSetRow(
+    @ColumnInfo(name = "exercise_id") val exerciseId: String,
+    @ColumnInfo(name = "weight_kg") val weightKg: Double,
+    @ColumnInfo(name = "load_mode") val loadMode: String,
+    @ColumnInfo(name = "load_value") val loadValue: Double,
+    @ColumnInfo(name = "load_unit") val loadUnit: String,
+    val reps: Int,
+    val rpe: Double?,
 )
 
 data class BodyPhotoRow(

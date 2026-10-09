@@ -3,20 +3,27 @@ package com.fitnessapp.core.data.health
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.units.Energy
 import com.fitnessapp.core.domain.calc.DailyHealth
 import com.fitnessapp.core.domain.calc.Readiness
 import com.fitnessapp.core.domain.calc.ReadinessCalculator
 import com.fitnessapp.core.domain.repository.HealthAvailability
 import com.fitnessapp.core.domain.repository.HealthRepository
+import com.fitnessapp.core.domain.repository.HealthSyncResult
+import com.fitnessapp.core.domain.repository.HealthWorkout
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import java.time.Instant
@@ -26,7 +33,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import kotlin.reflect.KClass
 
-/** Reads the data Samsung Health (or any other app) writes to Health Connect. */
+/** Reads the data Samsung Health (or any other app) writes to Health Connect, and writes finished workouts. */
 internal class HealthConnectRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : HealthRepository {
@@ -37,21 +44,90 @@ internal class HealthConnectRepository @Inject constructor(
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val nutritionPermission = HealthPermission.getReadPermission(NutritionRecord::class)
 
-    override val permissions: Set<String> =
+    private val readPermissions =
         setOf(sleepPermission, heartRatePermission, restingHrPermission, stepsPermission, nutritionPermission)
 
+    private val writePermissions = setOf(
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
+    )
+
+    override val permissions: Set<String> = readPermissions + writePermissions
+
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
+
+    private fun sdkAvailable() = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
     override suspend fun availability(): HealthAvailability =
         when (HealthConnectClient.getSdkStatus(context)) {
             HealthConnectClient.SDK_AVAILABLE ->
-                if (grantedPermissions().isEmpty()) HealthAvailability.NEEDS_PERMISSION else HealthAvailability.READY
+                if ((grantedPermissions() intersect readPermissions).isEmpty()) HealthAvailability.NEEDS_PERMISSION
+                else HealthAvailability.READY
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthAvailability.UPDATE_REQUIRED
             else -> HealthAvailability.UNAVAILABLE
         }
 
     private suspend fun grantedPermissions(): Set<String> =
         runCatching { client.permissionController.getGrantedPermissions() intersect permissions }.getOrDefault(emptySet())
+
+    override suspend fun missingPermissions(): Set<String> =
+        if (sdkAvailable()) permissions - grantedPermissions() else emptySet()
+
+    override suspend fun writeWorkout(workout: HealthWorkout): HealthSyncResult {
+        if (!sdkAvailable()) return HealthSyncResult.UNAVAILABLE
+        if (!grantedPermissions().containsAll(writePermissions)) return HealthSyncResult.NO_PERMISSION
+        val zone = ZoneId.systemDefault()
+        val start = Instant.ofEpochMilli(workout.startedAt)
+        val end = Instant.ofEpochMilli(workout.endedAt)
+        val startOffset = zone.rules.getOffset(start)
+        val endOffset = zone.rules.getOffset(end)
+        // Same client IDs with a newer version overwrite what was written before.
+        val version = System.currentTimeMillis()
+        val device = Device(type = Device.TYPE_PHONE)
+        val records = buildList {
+            add(
+                ExerciseSessionRecord(
+                    startTime = start,
+                    startZoneOffset = startOffset,
+                    endTime = end,
+                    endZoneOffset = endOffset,
+                    metadata = Metadata.manualEntry(sessionClientId(workout.sessionId), version, device),
+                    exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+                    title = workout.title,
+                ),
+            )
+            workout.activeKcal?.let { kcal ->
+                add(
+                    ActiveCaloriesBurnedRecord(
+                        startTime = start,
+                        startZoneOffset = startOffset,
+                        endTime = end,
+                        endZoneOffset = endOffset,
+                        energy = Energy.kilocalories(kcal),
+                        metadata = Metadata.manualEntry(caloriesClientId(workout.sessionId), version, device),
+                    ),
+                )
+            }
+        }
+        return runCatching {
+            client.insertRecords(records)
+            if (workout.activeKcal == null) {
+                client.deleteRecords(ActiveCaloriesBurnedRecord::class, emptyList(), listOf(caloriesClientId(workout.sessionId)))
+            }
+            HealthSyncResult.SYNCED
+        }.getOrDefault(HealthSyncResult.FAILED)
+    }
+
+    override suspend fun deleteWorkout(sessionId: String) {
+        if (!sdkAvailable()) return
+        runCatching {
+            client.deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(sessionClientId(sessionId)))
+            client.deleteRecords(ActiveCaloriesBurnedRecord::class, emptyList(), listOf(caloriesClientId(sessionId)))
+        }
+    }
+
+    private fun sessionClientId(sessionId: String) = "workout-$sessionId"
+    private fun caloriesClientId(sessionId: String) = "workout-calories-$sessionId"
 
     override suspend fun readiness(at: Long): Readiness? {
         if (availability() != HealthAvailability.READY) return null

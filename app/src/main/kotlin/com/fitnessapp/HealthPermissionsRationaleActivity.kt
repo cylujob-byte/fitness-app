@@ -31,10 +31,14 @@ class HealthPermissionsRationaleActivity : ComponentActivity() {
                     ) {
                         Text("健康資料的用途", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "健身助手只會讀取睡眠、心率、步數和飲食紀錄，用來和你自己近兩週的平常值比較，" +
+                            "健身助手會讀取睡眠、心率、步數和飲食紀錄，用來和你自己近兩週的平常值比較，" +
                                 "判斷今天的狀態，並在狀態偏差時調降建議重量。",
                         )
-                        Text("資料只在這支手機上計算，不會上傳，也不會寫入任何健康資料。")
+                        Text(
+                            "完成訓練後，會把這次的重量訓練和估算的活動消耗卡路里寫入健康資料，" +
+                                "讓 Samsung Health 等 app 看得到。刪除訓練時會一併移除。",
+                        )
+                        Text("資料只在這支手機上計算，不會上傳到任何伺服器。")
                         Button(onClick = { finish() }) { Text("知道了") }
                     }
                 }

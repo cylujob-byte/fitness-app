@@ -108,8 +108,28 @@ interface SessionDao {
     )
     fun observeLastTrainedByDay(): Flow<List<DayLastTrainedRow>>
 
-    @Query("UPDATE workout_sessions SET ended_at = :endedAt, updated_at = :endedAt WHERE id = :id")
-    suspend fun finish(id: String, endedAt: Long)
+    @Query("SELECT * FROM workout_sessions WHERE id = :id AND deleted = 0")
+    suspend fun get(id: String): SessionEntity?
+
+    /** The finished session of the same program day before [before]. */
+    @Query(
+        """
+        SELECT id FROM workout_sessions
+        WHERE program_day_id = :dayId AND started_at < :before AND ended_at IS NOT NULL AND deleted = 0
+        ORDER BY started_at DESC
+        LIMIT 1
+        """
+    )
+    suspend fun previousForDay(dayId: String, before: Long): String?
+
+    @Query("UPDATE workout_sessions SET ended_at = :endedAt, note = :note, updated_at = :endedAt WHERE id = :id")
+    suspend fun finish(id: String, endedAt: Long, note: String)
+
+    @Query("UPDATE workout_sessions SET note = :note, updated_at = :now WHERE id = :id")
+    suspend fun setNote(id: String, note: String, now: Long)
+
+    @Query("UPDATE workout_sessions SET health_synced_at = :syncedAt, calories_kcal = :kcal WHERE id = :id")
+    suspend fun setHealthSync(id: String, syncedAt: Long?, kcal: Double?)
 
     @Query("UPDATE workout_sessions SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
@@ -239,6 +259,55 @@ interface LoggedSetDao {
     )
     suspend fun historyBefore(exerciseId: String, setupId: String, before: Long): List<HistorySetRow>
 
+    @Query(
+        """
+        SELECT ls.completed_at FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        WHERE se.session_id = :sessionId AND ls.deleted = 0 AND se.deleted = 0
+        """
+    )
+    suspend fun completionTimes(sessionId: String): List<Long>
+
+    @Query(
+        """
+        SELECT se.exercise_id, ls.weight_kg, ls.load_mode, ls.load_value, ls.load_unit, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        WHERE se.session_id = :sessionId AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0
+        """
+    )
+    suspend fun workingSetsInSession(sessionId: String): List<ReviewSetRow>
+
+    /** Exercises in the session with at least one set, warm-ups included. */
+    @Query(
+        """
+        SELECT DISTINCT se.exercise_id FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        WHERE se.session_id = :sessionId AND ls.deleted = 0 AND se.deleted = 0
+        """
+    )
+    suspend fun exercisesWithSets(sessionId: String): List<String>
+
+    /** Working sets of [exerciseId], on any setup, from the latest session before [before] that has any. */
+    @Query(
+        """
+        SELECT se.exercise_id, ls.weight_kg, ls.load_mode, ls.load_value, ls.load_unit, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        WHERE se.exercise_id = :exerciseId AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0
+          AND se.session_id = (
+            SELECT s.id FROM workout_sessions s
+            JOIN session_exercises se2 ON se2.session_id = s.id
+            JOIN logged_sets ls2 ON ls2.session_exercise_id = se2.id
+            WHERE se2.exercise_id = :exerciseId AND s.started_at < :before
+              AND s.deleted = 0 AND se2.deleted = 0 AND ls2.deleted = 0 AND ls2.is_warmup = 0
+            ORDER BY s.started_at DESC
+            LIMIT 1
+          )
+        """
+    )
+    suspend fun previousWorkingSets(exerciseId: String, before: Long): List<ReviewSetRow>
+
     @Query("SELECT COALESCE(MAX(order_index), -1) FROM logged_sets WHERE session_exercise_id = :sessionExerciseId AND deleted = 0")
     suspend fun maxOrder(sessionExerciseId: String): Int
 
@@ -339,4 +408,16 @@ interface PhotoDao {
 
     @Query("UPDATE body_photos SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+}
+
+@Dao
+interface BodyWeightDao {
+    @Query("SELECT * FROM body_weights WHERE deleted = 0 ORDER BY measured_at DESC LIMIT 1")
+    fun observeLatest(): Flow<BodyWeightEntity?>
+
+    @Query("SELECT * FROM body_weights WHERE deleted = 0 AND measured_at <= :at ORDER BY measured_at DESC LIMIT 1")
+    suspend fun latestAtOrBefore(at: Long): BodyWeightEntity?
+
+    @Upsert
+    suspend fun upsert(weight: BodyWeightEntity)
 }

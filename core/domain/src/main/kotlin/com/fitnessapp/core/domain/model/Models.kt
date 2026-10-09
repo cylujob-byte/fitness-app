@@ -28,9 +28,22 @@ data class WorkoutSession(
     val title: String? = null,
     val programId: String? = null,
     val programDayId: String? = null,
+    /** When the workout was last written to Health Connect; null if it never was. */
+    val healthSyncedAt: Long? = null,
+    /** Estimated active calories written with it; null when there was no body weight to estimate from. */
+    val caloriesKcal: Double? = null,
 ) {
     val isActive: Boolean get() = endedAt == null
 }
+
+/** A body weight entry, as entered: [value] in [unit]. */
+data class BodyWeight(
+    val id: String,
+    val value: Double,
+    val unit: WeightUnit,
+    val kg: Double,
+    val measuredAt: Long,
+)
 
 data class LoggedSet(
     val id: String,

@@ -2,6 +2,8 @@ package com.fitnessapp.core.domain.repository
 
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.Readiness
+import com.fitnessapp.core.domain.calc.WorkoutReview
+import com.fitnessapp.core.domain.model.BodyWeight
 import com.fitnessapp.core.domain.model.BodyPhoto
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
@@ -57,7 +59,14 @@ interface WorkoutRepository {
     /** Every logged working set (no warm-ups) of the exercise across all its setups, oldest first. */
     fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>>
 
-    suspend fun finishSession(sessionId: String)
+    suspend fun finishSession(sessionId: String, note: String)
+    suspend fun saveNote(sessionId: String, note: String)
+
+    /**
+     * Each exercise's best set against the last time: the previous session of the same program
+     * day, or for a free workout (or a day's first session) the exercise's previous session.
+     */
+    fun observeReview(sessionId: String): Flow<WorkoutReview?>
     suspend fun deleteSession(sessionId: String)
 
     /** Adds the exercise on the setup it was last done on. */
@@ -109,19 +118,56 @@ enum class HealthAvailability {
     /** The Health Connect app needs to be installed or updated. */
     UPDATE_REQUIRED,
 
-    /** None of [HealthRepository.permissions] has been granted yet. */
+    /** None of the read permissions has been granted yet. */
     NEEDS_PERMISSION,
     READY,
 }
 
+enum class HealthSyncResult { SYNCED, UNAVAILABLE, NO_PERMISSION, FAILED }
+
+/** A finished workout as written to Health Connect. Times are epoch milliseconds. */
+data class HealthWorkout(
+    val sessionId: String,
+    val title: String,
+    val startedAt: Long,
+    val endedAt: Long,
+    /** Null leaves calories out (and removes ones written before). */
+    val activeKcal: Double?,
+)
+
 interface HealthRepository {
-    /** Health Connect read permissions to request; readiness works with any subset. */
+    /** Every Health Connect permission to request: reads for readiness, writes for workouts. */
     val permissions: Set<String>
 
     suspend fun availability(): HealthAvailability
 
+    /** Which of [permissions] are not granted; empty when Health Connect isn't available. */
+    suspend fun missingPermissions(): Set<String>
+
+    /** Writes, or overwrites, the workout and its calories. */
+    suspend fun writeWorkout(workout: HealthWorkout): HealthSyncResult
+
+    /** Removes what [writeWorkout] wrote for the session, if anything. */
+    suspend fun deleteWorkout(sessionId: String)
+
     /** Readiness for a workout starting at [at] (epoch millis); null when Health Connect isn't ready. */
     suspend fun readiness(at: Long): Readiness?
+}
+
+/** Keeps Health Connect in step with the app's finished workouts. */
+interface WorkoutHealthSync {
+    /** Writes the finished session, with calories from the latest body weight on or before its day. */
+    suspend fun sync(sessionId: String): HealthSyncResult
+
+    /** Syncs again only if the session was synced before, e.g. after its sets were edited. */
+    suspend fun resyncIfSynced(sessionId: String)
+
+    suspend fun remove(sessionId: String)
+}
+
+interface BodyWeightRepository {
+    fun observeLatest(): Flow<BodyWeight?>
+    suspend fun add(value: Double, unit: WeightUnit)
 }
 
 interface PhotoRepository {

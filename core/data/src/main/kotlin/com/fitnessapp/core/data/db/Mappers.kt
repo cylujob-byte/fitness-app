@@ -1,7 +1,9 @@
 package com.fitnessapp.core.data.db
 
 import com.fitnessapp.core.domain.calc.HistorySet
+import com.fitnessapp.core.domain.calc.ReviewSet
 import com.fitnessapp.core.domain.model.BodyPhoto
+import com.fitnessapp.core.domain.model.BodyWeight
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
@@ -29,6 +31,8 @@ internal fun SessionEntity.toDomain() = WorkoutSession(
     title = title,
     programId = programId,
     programDayId = programDayId,
+    healthSyncedAt = healthSyncedAt,
+    caloriesKcal = caloriesKcal,
 )
 
 internal fun LoggedSetEntity.toDomain() = LoggedSet(
@@ -90,4 +94,18 @@ internal fun BodyPhotoRow.toDomain() = BodyPhoto(
     sessionId = photo.sessionId,
     sessionTitle = sessionTitle,
     zoomRatio = photo.zoomRatio,
+)
+
+internal fun ReviewSetRow.toDomain() = ReviewSet(
+    load = Load(LoadMode.valueOf(loadMode), loadValue, WeightUnit.valueOf(loadUnit), weightKg),
+    reps = reps,
+    rpe = rpe,
+)
+
+internal fun BodyWeightEntity.toDomain() = BodyWeight(
+    id = id,
+    value = value,
+    unit = WeightUnit.valueOf(unit),
+    kg = weightKg,
+    measuredAt = measuredAt,
 )

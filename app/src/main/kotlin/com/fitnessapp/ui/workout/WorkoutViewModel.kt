@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fitnessapp.core.domain.calc.Readiness
 import com.fitnessapp.core.domain.calc.ReadinessLevel
+import com.fitnessapp.core.domain.calc.WorkoutReview
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
@@ -16,17 +17,23 @@ import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.repository.ExerciseRepository
 import com.fitnessapp.core.domain.repository.HealthRepository
+import com.fitnessapp.core.domain.repository.HealthSyncResult
 import com.fitnessapp.core.domain.repository.ProgramRepository
+import com.fitnessapp.core.domain.repository.WorkoutHealthSync
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import com.fitnessapp.ui.navigation.WorkoutRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -54,6 +61,7 @@ class WorkoutViewModel @Inject constructor(
     programRepository: ProgramRepository,
     private val restTimer: RestTimer,
     healthRepository: HealthRepository,
+    private val healthSync: WorkoutHealthSync,
 ) : ViewModel() {
 
     private val sessionId = savedStateHandle.toRoute<WorkoutRoute>().sessionId
@@ -61,6 +69,21 @@ class WorkoutViewModel @Inject constructor(
     val uiState: StateFlow<WorkoutUiState> = workoutRepository.observeSessionDetail(sessionId)
         .map { if (it == null) WorkoutUiState.NotFound else WorkoutUiState.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState.Loading)
+
+    /** Only computed once the workout is finished. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val review: StateFlow<WorkoutReview?> = uiState
+        .map { (it as? WorkoutUiState.Ready)?.detail?.session?.isActive == false }
+        .distinctUntilChanged()
+        .flatMapLatest { finished -> if (finished) workoutRepository.observeReview(sessionId) else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The outcome of the last sync tried on this screen, to explain a failure; null if none was. */
+    private val _syncResult = MutableStateFlow<HealthSyncResult?>(null)
+    val syncResult: StateFlow<HealthSyncResult?> = _syncResult.asStateFlow()
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
     val exercises: StateFlow<List<Exercise>> = exerciseRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -109,19 +132,19 @@ class WorkoutViewModel @Inject constructor(
         workoutRepository.addExercise(sessionId, exercise.id)
     }
 
-    fun removeExercise(sessionExerciseId: String) = launch { workoutRepository.removeSessionExercise(sessionExerciseId) }
+    fun removeExercise(sessionExerciseId: String) = launchEdit { workoutRepository.removeSessionExercise(sessionExerciseId) }
 
     fun moveExercise(sessionExerciseId: String, delta: Int) =
         launch { workoutRepository.moveSessionExercise(sessionExerciseId, delta) }
 
-    fun logSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) = launch {
+    fun logSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) = launchEdit {
         workoutRepository.addSet(sessionExerciseId, value, unit, reps, rpe, isWarmup)
         val active = (uiState.value as? WorkoutUiState.Ready)?.detail?.session?.isActive == true
         if (active) restTimer.start(RestTimer.DEFAULT_REST_SECONDS)
     }
 
     fun updateSet(set: LoggedSet, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean) =
-        launch { workoutRepository.updateSet(set.id, value, unit, reps, rpe, isWarmup) }
+        launchEdit { workoutRepository.updateSet(set.id, value, unit, reps, rpe, isWarmup) }
 
     fun changeSetup(sessionExerciseId: String, setup: EquipmentSetup) =
         launch { workoutRepository.changeSetup(sessionExerciseId, setup.id) }
@@ -135,17 +158,28 @@ class WorkoutViewModel @Inject constructor(
         if (setup.id.isBlank()) workoutRepository.changeSetup(sessionExerciseId, id)
     }
 
-    fun deleteSet(set: LoggedSet) = launch { workoutRepository.deleteSet(set.id) }
+    fun deleteSet(set: LoggedSet) = launchEdit { workoutRepository.deleteSet(set.id) }
 
-    fun finish(onDone: () -> Unit) = launch {
-        workoutRepository.finishSession(sessionId)
+    /** Saves the note, then writes the workout to Health Connect before leaving. */
+    fun finish(note: String, onDone: () -> Unit) = launch {
+        workoutRepository.finishSession(sessionId, note)
         restTimer.cancel()
+        healthSync.sync(sessionId)
         onDone()
+    }
+
+    fun saveNote(note: String) = launch { workoutRepository.saveNote(sessionId, note) }
+
+    fun syncToHealth() = launch {
+        _syncing.value = true
+        _syncResult.value = healthSync.sync(sessionId)
+        _syncing.value = false
     }
 
     fun discard(onDone: () -> Unit) = launch {
         workoutRepository.deleteSession(sessionId)
         restTimer.cancel()
+        healthSync.remove(sessionId)
         onDone()
     }
 
@@ -154,6 +188,16 @@ class WorkoutViewModel @Inject constructor(
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
+    }
+
+    /** A change to the sets; a finished workout that was synced is written to Health Connect again. */
+    private fun launchEdit(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            block()
+            if ((uiState.value as? WorkoutUiState.Ready)?.detail?.session?.isActive == false) {
+                healthSync.resyncIfSynced(sessionId)
+            }
+        }
     }
 
     private companion object {

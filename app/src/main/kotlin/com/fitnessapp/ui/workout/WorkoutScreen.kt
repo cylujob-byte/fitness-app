@@ -1,6 +1,7 @@
 package com.fitnessapp.ui.workout
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,6 +110,26 @@ private fun WorkoutContent(
     var editingSetup by remember { mutableStateOf<SetupEdit?>(null) }
     val context = LocalContext.current
     var pendingRemove by remember { mutableStateOf<SessionExercise?>(null) }
+    val review by viewModel.review.collectAsStateWithLifecycle()
+    val syncResult by viewModel.syncResult.collectAsStateWithLifecycle()
+    val syncing by viewModel.syncing.collectAsStateWithLifecycle()
+
+    // Saved with 完成; a finished workout's note can be edited and saved again.
+    var note by rememberSaveable(session.id) { mutableStateOf(session.note) }
+    val noteChanged = note.trim() != session.note
+    var showDiscardNote by rememberSaveable { mutableStateOf(false) }
+    val leave = {
+        when {
+            // Keep a draft typed mid-workout for when the workout is reopened.
+            session.isActive -> {
+                if (noteChanged) viewModel.saveNote(note)
+                onBack()
+            }
+            noteChanged -> showDiscardNote = true
+            else -> onBack()
+        }
+    }
+    BackHandler(onBack = leave)
 
     val elapsedSeconds by produceState(0L, session.startedAt, session.endedAt) {
         while (true) {
@@ -136,13 +158,15 @@ private fun WorkoutContent(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     if (session.isActive) {
                         TextButton(onClick = { showFinish = true }) { Text("完成") }
+                    } else if (noteChanged) {
+                        TextButton(onClick = { viewModel.saveNote(note) }) { Text("完成") }
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -161,14 +185,13 @@ private fun WorkoutContent(
                 },
             )
         },
+        // Stays available while resting; the scaffold lifts it above the rest timer bar.
         floatingActionButton = {
-            if (restState == null) {
-                ExtendedFloatingActionButton(
-                    onClick = { showPicker = true },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("新增動作") },
-                )
-            }
+            ExtendedFloatingActionButton(
+                onClick = { showPicker = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("新增動作") },
+            )
         },
         bottomBar = {
             restState?.let {
@@ -183,45 +206,70 @@ private fun WorkoutContent(
         val banner: (@Composable () -> Unit)? = readiness?.takeIf { session.isActive }?.let { r ->
             { ReadinessBanner(r.readiness, r.overridden, viewModel::setReadinessOverridden) }
         }
-        if (detail.exercises.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-                banner?.invoke()
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        LazyColumn(
+            modifier = Modifier.padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            banner?.let { item(key = "readiness") { it() } }
+            if (detail.exercises.isEmpty()) {
+                item(key = "empty") {
                     Text(
                         "點右下角「新增動作」開始記錄",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                banner?.let { item(key = "readiness") { it() } }
-                itemsIndexed(detail.exercises, key = { _, se -> se.id }) { index, sessionExercise ->
-                    ExerciseCard(
-                        sessionExercise = sessionExercise,
-                        isFirst = index == 0,
-                        isLast = index == detail.exercises.lastIndex,
-                        isActive = session.isActive,
-                        reduceWeights = readiness?.reduceWeights == true,
-                        suppressAdvice = readiness?.suppressAdvice == true,
-                        onMove = { viewModel.moveExercise(sessionExercise.id, it) },
-                        onLogSet = { v, unit, r, rpe, warmup -> viewModel.logSet(sessionExercise.id, v, unit, r, rpe, warmup) },
-                        onChangeSetup = { viewModel.changeSetup(sessionExercise.id, it) },
-                        onEditSetup = { editingSetup = SetupEdit(sessionExercise, it) },
-                        onEditSet = { editing = it },
-                        onOpenExercise = { onOpenExercise(sessionExercise.exercise.id) },
-                        onRemove = {
-                            if (sessionExercise.sets.isEmpty()) viewModel.removeExercise(sessionExercise.id)
-                            else pendingRemove = sessionExercise
-                        },
+            itemsIndexed(detail.exercises, key = { _, se -> se.id }) { index, sessionExercise ->
+                ExerciseCard(
+                    sessionExercise = sessionExercise,
+                    isFirst = index == 0,
+                    isLast = index == detail.exercises.lastIndex,
+                    isActive = session.isActive,
+                    reduceWeights = readiness?.reduceWeights == true,
+                    suppressAdvice = readiness?.suppressAdvice == true,
+                    onMove = { viewModel.moveExercise(sessionExercise.id, it) },
+                    onLogSet = { v, unit, r, rpe, warmup -> viewModel.logSet(sessionExercise.id, v, unit, r, rpe, warmup) },
+                    onChangeSetup = { viewModel.changeSetup(sessionExercise.id, it) },
+                    onEditSetup = { editingSetup = SetupEdit(sessionExercise, it) },
+                    onEditSet = { editing = it },
+                    onOpenExercise = { onOpenExercise(sessionExercise.exercise.id) },
+                    onRemove = {
+                        if (sessionExercise.sets.isEmpty()) viewModel.removeExercise(sessionExercise.id)
+                        else pendingRemove = sessionExercise
+                    },
+                )
+            }
+            review?.takeIf { !session.isActive }?.let { r ->
+                item(key = "review") {
+                    WorkoutReviewCard(
+                        review = r,
+                        session = session,
+                        syncResult = syncResult,
+                        syncing = syncing,
+                        onSync = viewModel::syncToHealth,
                     )
                 }
             }
+            item(key = "note") { WorkoutNoteField(note, onNoteChange = { note = it }) }
         }
+    }
+
+    if (showDiscardNote) {
+        AlertDialog(
+            onDismissRequest = { showDiscardNote = false },
+            title = { Text("放棄修改？") },
+            text = { Text("感受的修改還沒按「完成」儲存。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardNote = false
+                    onBack()
+                }) { Text("放棄") }
+            },
+            dismissButton = { TextButton(onClick = { showDiscardNote = false }) { Text("繼續編輯") } },
+        )
     }
 
     if (showPicker && pools != null) {
@@ -250,7 +298,7 @@ private fun WorkoutContent(
             confirmButton = {
                 TextButton(onClick = {
                     showFinish = false
-                    if (hasSets) viewModel.finish(onFinished) else viewModel.discard(onBack)
+                    if (hasSets) viewModel.finish(note, onFinished) else viewModel.discard(onBack)
                 }) { Text(if (hasSets) "完成" else "捨棄") }
             },
             dismissButton = { TextButton(onClick = { showFinish = false }) { Text("繼續訓練") } },

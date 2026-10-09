@@ -1,5 +1,6 @@
 package com.fitnessapp.ui.home
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,17 +32,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionSummary
+import com.fitnessapp.core.domain.repository.HealthAvailability
 import com.fitnessapp.ui.common.formatDaysAgo
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
@@ -57,10 +61,20 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val health by viewModel.health.collectAsStateWithLifecycle()
+    val bodyWeight by viewModel.bodyWeight.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
-    ) { viewModel.refreshHealth() }
+    ) { viewModel.onPermissionResult(it) }
+
+    LaunchedEffect(Unit) {
+        viewModel.permissionEvents.collect { event ->
+            when (event) {
+                is HealthPermissionEvent.Request -> permissionLauncher.launch(event.permissions)
+                HealthPermissionEvent.OpenSettings -> openHealthConnectSettings(context)
+            }
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshHealth()
@@ -80,7 +94,7 @@ fun HomeScreen(
                 ReadinessCard(
                     availability = health.availability,
                     readiness = health.readiness,
-                    onConnect = { permissionLauncher.launch(viewModel.healthPermissions) },
+                    onConnect = viewModel::requestHealthPermissions,
                     onInstall = {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(HEALTH_CONNECT_STORE_URI)).setPackage("com.android.vending"),
@@ -88,6 +102,17 @@ fun HomeScreen(
                     },
                 )
             }
+
+            if (health.availability == HealthAvailability.READY && health.missingPermissions.isNotEmpty()) {
+                item {
+                    MissingPermissionsCard(
+                        askInSettings = health.askInSettings,
+                        onFix = viewModel::requestHealthPermissions,
+                    )
+                }
+            }
+
+            item { BodyWeightCard(latest = bodyWeight, onAdd = viewModel::addBodyWeight) }
 
             item {
                 TodayCard(
@@ -215,6 +240,38 @@ private fun Stat(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+@Composable
+private fun MissingPermissionsCard(askInSettings: Boolean, onFix: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("健康資料權限不完整", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (askInSettings) {
+                    "系統已不再跳出授權視窗。請到 Health Connect 的應用程式權限，開啟健身助手的全部權限，訓練才能同步。"
+                } else {
+                    "部分權限沒有開啟，訓練可能無法同步到 Health Connect。"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = onFix, modifier = Modifier.padding(top = 8.dp)) {
+                Text(if (askInSettings) "前往設定" else "授權")
+            }
+        }
+    }
+}
+
+/** This app's page in Health Connect's permission settings, falling back to Health Connect's main settings. */
+private fun openHealthConnectSettings(context: Context) {
+    val appPermissions = Intent(ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
+    runCatching { context.startActivity(appPermissions) }
+        .recoverCatching { context.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+}
+
+private const val ACTION_MANAGE_HEALTH_PERMISSIONS = "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS"
 
 private const val HEALTH_CONNECT_STORE_URI =
     "market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"

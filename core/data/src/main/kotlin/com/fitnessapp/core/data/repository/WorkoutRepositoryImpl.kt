@@ -9,8 +9,10 @@ import com.fitnessapp.core.data.db.EquipmentSetupEntity
 import com.fitnessapp.core.data.db.SessionExerciseRow
 import com.fitnessapp.core.data.db.toDomain
 import com.fitnessapp.core.domain.calc.ExerciseProgress
+import com.fitnessapp.core.domain.calc.ExerciseReview
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.ProgressionAdvisor
+import com.fitnessapp.core.domain.calc.WorkoutReview
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Load
 import com.fitnessapp.core.domain.model.LoadMode
@@ -157,8 +159,48 @@ internal class WorkoutRepositoryImpl @Inject constructor(
     override fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>> =
         setDao.observeHistory(exerciseId).map { rows -> rows.map { it.toDomain() } }
 
-    override suspend fun finishSession(sessionId: String) {
-        sessionDao.finish(sessionId, now())
+    override suspend fun finishSession(sessionId: String, note: String) {
+        sessionDao.finish(sessionId, now(), note.trim())
+    }
+
+    override suspend fun saveNote(sessionId: String, note: String) {
+        sessionDao.setNote(sessionId, note.trim(), now())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeReview(sessionId: String): Flow<WorkoutReview?> =
+        combine(sessionDao.observe(sessionId), setDao.observeForSession(sessionId)) { session, _ -> session }
+            .mapLatest { session -> session?.let { review(it) } }
+
+    private suspend fun review(session: SessionEntity): WorkoutReview {
+        val exercises = sessionExerciseDao.getForSession(session.id)
+        val sets = setDao.workingSetsInSession(session.id).groupBy({ it.exerciseId }, { it.toDomain() })
+        val library = db.exerciseDao().getAll().associateBy { it.id }
+        val previousSessionId = session.programDayId?.let { sessionDao.previousForDay(it, session.startedAt) }
+        val previousSets = previousSessionId?.let { id ->
+            setDao.workingSetsInSession(id).groupBy({ it.exerciseId }, { it.toDomain() })
+        }
+        // Exercises added but never done are left out.
+        val done = setDao.exercisesWithSets(session.id).toSet()
+        val exerciseIds = exercises.map { it.exerciseId }.distinct().filter { it in done }
+        return WorkoutReview(
+            exercises = exerciseIds.mapNotNull { exerciseId ->
+                val exercise = library[exerciseId]?.toDomain() ?: return@mapNotNull null
+                val previous = if (previousSets != null) {
+                    previousSets[exerciseId]
+                } else {
+                    setDao.previousWorkingSets(exerciseId, session.startedAt).map { it.toDomain() }
+                }
+                ExerciseReview(
+                    exercise = exercise,
+                    best = WorkoutReview.best(sets[exerciseId].orEmpty()),
+                    previous = previous?.let { WorkoutReview.best(it) },
+                )
+            },
+            skipped = previousSets?.keys.orEmpty()
+                .filter { it !in exerciseIds }
+                .mapNotNull { library[it]?.toDomain() },
+        )
     }
 
     override suspend fun deleteSession(sessionId: String) {

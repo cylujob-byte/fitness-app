@@ -93,7 +93,7 @@ private fun SyncStatus(session: WorkoutSession, result: HealthSyncResult?, synci
     val (text, color: Color, action) = when {
         syncing -> Triple("同步中…", muted, null)
         session.healthSyncedAt != null && session.caloriesKcal != null ->
-            Triple("估算消耗 ${session.caloriesKcal!!.roundToInt()} kcal · 已同步 Health Connect", muted, null)
+            Triple("估算消耗 ${session.caloriesKcal!!.roundToInt()} kcal · 已同步 Health Connect", muted, "重新同步")
         session.healthSyncedAt != null ->
             Triple("已同步 Health Connect · 訓練當天以前沒有體重紀錄（在首頁記錄），未寫入卡路里", muted, "重新同步")
         result == HealthSyncResult.NO_PERMISSION ->

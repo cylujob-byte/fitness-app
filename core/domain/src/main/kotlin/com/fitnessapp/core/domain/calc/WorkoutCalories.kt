@@ -26,4 +26,10 @@ object WorkoutCalories {
         val hours = (endedAt - startedAt).coerceAtLeast(0) / 3_600_000.0
         return (MET - 1.0) * bodyWeightKg * hours
     }
+
+    /** Active plus resting calories: the full MET over the workout. */
+    fun totalKcal(bodyWeightKg: Double, startedAt: Long, endedAt: Long): Double {
+        val hours = (endedAt - startedAt).coerceAtLeast(0) / 3_600_000.0
+        return MET * bodyWeightKg * hours
+    }
 }

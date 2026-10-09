@@ -35,7 +35,7 @@ class HealthPermissionsRationaleActivity : ComponentActivity() {
                                 "判斷今天的狀態，並在狀態偏差時調降建議重量。",
                         )
                         Text(
-                            "完成訓練後，會把這次的重量訓練和估算的活動消耗卡路里寫入健康資料，" +
+                            "完成訓練後，會把這次的重量訓練和估算的消耗卡路里寫入健康資料，" +
                                 "讓 Samsung Health 等 app 看得到。刪除訓練時會一併移除。",
                         )
                         Text("資料只在這支手機上計算，不會上傳到任何伺服器。")

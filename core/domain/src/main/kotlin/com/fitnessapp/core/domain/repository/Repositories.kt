@@ -131,8 +131,10 @@ data class HealthWorkout(
     val title: String,
     val startedAt: Long,
     val endedAt: Long,
-    /** Null leaves calories out (and removes ones written before). */
+    /** Null leaves calories out (and removes ones written before); same for [totalKcal]. */
     val activeKcal: Double?,
+    /** Active plus resting calories over the workout. */
+    val totalKcal: Double?,
 )
 
 interface HealthRepository {

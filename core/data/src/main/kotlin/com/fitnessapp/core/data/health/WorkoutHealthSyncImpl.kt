@@ -27,8 +27,8 @@ internal class WorkoutHealthSyncImpl @Inject constructor(
         val zone = ZoneId.systemDefault()
         val endOfDay = Instant.ofEpochMilli(session.startedAt).atZone(zone).toLocalDate()
             .plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-        val kcal = weightDao.latestAtOrBefore(endOfDay)
-            ?.let { WorkoutCalories.activeKcal(it.weightKg, session.startedAt, end) }
+        val weightKg = weightDao.latestAtOrBefore(endOfDay)?.weightKg
+        val kcal = weightKg?.let { WorkoutCalories.activeKcal(it, session.startedAt, end) }
         val result = health.writeWorkout(
             HealthWorkout(
                 sessionId = sessionId,
@@ -36,6 +36,7 @@ internal class WorkoutHealthSyncImpl @Inject constructor(
                 startedAt = session.startedAt,
                 endedAt = end,
                 activeKcal = kcal,
+                totalKcal = weightKg?.let { WorkoutCalories.totalKcal(it, session.startedAt, end) },
             )
         )
         if (result == HealthSyncResult.SYNCED) sessionDao.setHealthSync(sessionId, System.currentTimeMillis(), kcal)

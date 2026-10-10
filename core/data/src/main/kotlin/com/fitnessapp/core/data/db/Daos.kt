@@ -421,3 +421,63 @@ interface BodyWeightDao {
     @Upsert
     suspend fun upsert(weight: BodyWeightEntity)
 }
+
+@Dao
+interface WeeklyReviewDao {
+    @Query("SELECT * FROM weekly_reviews WHERE id = :id AND deleted = 0")
+    fun observe(id: String): Flow<WeeklyReviewEntity?>
+
+    @Upsert
+    suspend fun upsert(review: WeeklyReviewEntity)
+
+    /** Finished workouts started in [from, until), oldest first. */
+    @Query(
+        """
+        SELECT * FROM workout_sessions
+        WHERE started_at >= :from AND started_at < :until AND ended_at IS NOT NULL AND deleted = 0
+        ORDER BY started_at
+        """
+    )
+    suspend fun sessionsBetween(from: Long, until: Long): List<SessionEntity>
+
+    /** Working sets of finished workouts started in [from, until). */
+    @Query(
+        """
+        SELECT se.exercise_id, ls.weight_kg, ls.load_mode, ls.load_value, ls.load_unit, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        JOIN workout_sessions s ON s.id = se.session_id
+        WHERE s.started_at >= :from AND s.started_at < :until AND s.ended_at IS NOT NULL
+          AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0 AND s.deleted = 0
+        ORDER BY s.started_at, se.order_index, ls.order_index
+        """
+    )
+    suspend fun workingSetsBetween(from: Long, until: Long): List<ReviewSetRow>
+
+    /** Every working set of [exerciseId] before [before]. */
+    @Query(
+        """
+        SELECT se.exercise_id, ls.weight_kg, ls.load_mode, ls.load_value, ls.load_unit, ls.reps, ls.rpe
+        FROM logged_sets ls
+        JOIN session_exercises se ON ls.session_exercise_id = se.id
+        JOIN workout_sessions s ON s.id = se.session_id
+        WHERE se.exercise_id = :exerciseId AND s.started_at < :before
+          AND ls.deleted = 0 AND ls.is_warmup = 0 AND se.deleted = 0 AND s.deleted = 0
+        """
+    )
+    suspend fun workingSetsBefore(exerciseId: String, before: Long): List<ReviewSetRow>
+
+    /** The active program's training days, in order. */
+    @Query(
+        """
+        SELECT d.id FROM program_days d
+        JOIN programs p ON p.id = d.program_id
+        WHERE p.is_active = 1 AND p.deleted = 0 AND d.deleted = 0 AND d.is_shared = 0
+        ORDER BY d.order_index
+        """
+    )
+    suspend fun activeTrainingDayIds(): List<String>
+
+    @Query("SELECT name FROM program_days WHERE id = :id")
+    suspend fun dayName(id: String): String?
+}

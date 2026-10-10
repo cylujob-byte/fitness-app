@@ -204,3 +204,17 @@ data class BodyPhotoRow(
     @Embedded val photo: BodyPhotoEntity,
     @ColumnInfo(name = "session_title") val sessionTitle: String?,
 )
+
+/** The saved wording of one week's review; the numbers are recomputed whenever it's shown. */
+@Entity(tableName = "weekly_reviews")
+data class WeeklyReviewEntity(
+    /** The week's Monday as an ISO date, e.g. 2026-10-05. */
+    @PrimaryKey val id: String,
+    val summary: String,
+    /** One suggestion per line. */
+    val suggestions: String,
+    @ColumnInfo(name = "by_ai") val byAi: Boolean,
+    @ColumnInfo(name = "generated_at") val generatedAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)

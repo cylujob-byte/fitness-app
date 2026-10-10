@@ -2,6 +2,8 @@ package com.fitnessapp.core.domain.repository
 
 import com.fitnessapp.core.domain.calc.HistorySet
 import com.fitnessapp.core.domain.calc.Readiness
+import com.fitnessapp.core.domain.calc.ReviewText
+import com.fitnessapp.core.domain.calc.WeeklyStats
 import com.fitnessapp.core.domain.calc.WorkoutReview
 import com.fitnessapp.core.domain.model.BodyWeight
 import com.fitnessapp.core.domain.model.BodyPhoto
@@ -17,6 +19,7 @@ import com.fitnessapp.core.domain.model.SessionSummary
 import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 interface ExerciseRepository {
     fun observeAll(): Flow<List<Exercise>>
@@ -152,6 +155,9 @@ interface HealthRepository {
     /** Removes what [writeWorkout] wrote for the session, if anything. */
     suspend fun deleteWorkout(sessionId: String)
 
+    /** Minutes asleep per day in [from, to], by the day the night ended on; days without data are left out. */
+    suspend fun sleepMinutesByDay(from: LocalDate, to: LocalDate): Map<LocalDate, Int>
+
     /** Readiness for a workout starting at [at] (epoch millis); null when Health Connect isn't ready. */
     suspend fun readiness(at: Long): Readiness?
 }
@@ -180,4 +186,15 @@ interface PhotoRepository {
 
     /** Removes the photo from the app and deletes the image from the gallery. */
     suspend fun delete(photo: BodyPhoto)
+}
+
+/** A week's review wording as last generated. */
+data class SavedReview(val text: ReviewText, val byAi: Boolean, val generatedAt: Long)
+
+interface WeeklyReviewRepository {
+    /** The numbers for the week starting on [weekStart] (a Monday), computed fresh. */
+    suspend fun stats(weekStart: LocalDate): WeeklyStats
+
+    fun observeSaved(weekStart: LocalDate): Flow<SavedReview?>
+    suspend fun save(weekStart: LocalDate, text: ReviewText, byAi: Boolean)
 }

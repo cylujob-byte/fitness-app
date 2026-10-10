@@ -206,6 +206,19 @@ internal class HealthConnectRepository @Inject constructor(
         return ReadinessCalculator.assess(today = days.last(), history = days.dropLast(1))
     }
 
+    override suspend fun sleepMinutesByDay(from: LocalDate, to: LocalDate): Map<LocalDate, Int> {
+        if (!sdkAvailable() || sleepPermission !in grantedPermissions()) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        // Start the evening before so the first day's night of sleep is included.
+        val start = from.atStartOfDay(zone).minusHours(12).toInstant()
+        val end = to.plusDays(1).atStartOfDay(zone).toInstant()
+        return readAll(SleepSessionRecord::class, start, end)
+            .groupBy { it.endTime.atZone(zone).toLocalDate() }
+            .filterKeys { !it.isBefore(from) && !it.isAfter(to) }
+            .mapValues { (_, sessions) -> sessions.sumOf { it.asleepMinutes() } }
+            .filterValues { it > 0 }
+    }
+
     private suspend fun readDailySteps(from: LocalDate, until: LocalDate, zone: ZoneId): Map<LocalDate, Long> =
         runCatching {
             client.aggregateGroupByPeriod(

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,11 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -57,6 +60,8 @@ import com.fitnessapp.ui.readiness.ReadinessCard
 @Composable
 fun HomeScreen(
     onOpenWorkout: (String) -> Unit,
+    onOpenAiTest: () -> Unit,
+    onOpenWeeklyReview: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -82,7 +87,19 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("健身助手") }) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    // Long-press opens the AI test screen; not meant to be found by accident.
+                    Text("健身助手", modifier = Modifier.combinedClickable(onLongClick = onOpenAiTest, onClick = {}))
+                },
+                actions = {
+                    IconButton(onClick = onOpenWeeklyReview) {
+                        Icon(Icons.Filled.Star, contentDescription = "每週回顧")
+                    }
+                },
+            )
+        },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { padding ->
         LazyColumn(

@@ -20,8 +20,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EquipmentSetupEntity::class,
         BodyPhotoEntity::class,
         BodyWeightEntity::class,
+        WeeklyReviewEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         // v2: programs, program days, planned exercises; program/target columns on sessions.
@@ -38,6 +39,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 6, to = 7),
         // v8: body weights; Health Connect sync state on sessions.
         AutoMigration(from = 7, to = 8),
+        // v9: saved weekly reviews.
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -49,6 +52,7 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun setupDao(): SetupDao
     abstract fun photoDao(): PhotoDao
     abstract fun bodyWeightDao(): BodyWeightDao
+    abstract fun weeklyReviewDao(): WeeklyReviewDao
 
     @RenameTable(fromTableName = "planned_exercises", toTableName = "pool_exercises")
     @DeleteColumn.Entries(

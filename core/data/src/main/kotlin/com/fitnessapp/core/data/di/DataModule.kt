@@ -11,12 +11,14 @@ import com.fitnessapp.core.data.repository.BodyWeightRepositoryImpl
 import com.fitnessapp.core.data.repository.ExerciseRepositoryImpl
 import com.fitnessapp.core.data.repository.PhotoRepositoryImpl
 import com.fitnessapp.core.data.repository.ProgramRepositoryImpl
+import com.fitnessapp.core.data.repository.WeeklyReviewRepositoryImpl
 import com.fitnessapp.core.data.repository.WorkoutRepositoryImpl
 import com.fitnessapp.core.domain.repository.BodyWeightRepository
 import com.fitnessapp.core.domain.repository.ExerciseRepository
 import com.fitnessapp.core.domain.repository.HealthRepository
 import com.fitnessapp.core.domain.repository.PhotoRepository
 import com.fitnessapp.core.domain.repository.ProgramRepository
+import com.fitnessapp.core.domain.repository.WeeklyReviewRepository
 import com.fitnessapp.core.domain.repository.WorkoutHealthSync
 import com.fitnessapp.core.domain.repository.WorkoutRepository
 import dagger.Binds
@@ -74,4 +76,8 @@ internal abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindWorkoutHealthSync(impl: WorkoutHealthSyncImpl): WorkoutHealthSync
+
+    @Binds
+    @Singleton
+    abstract fun bindWeeklyReviewRepository(impl: WeeklyReviewRepositoryImpl): WeeklyReviewRepository
 }

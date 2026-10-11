@@ -24,7 +24,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.fitnessapp.ui.aitest.AiTestScreen
 import com.fitnessapp.ui.exercises.ExerciseDetailScreen
 import com.fitnessapp.ui.exercises.ExerciseLibraryScreen
 import com.fitnessapp.ui.home.HomeScreen
@@ -45,9 +44,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)
 @Serializable data object PhotosRoute
 @Serializable data object WeeklyReviewRoute
-
-/** Throwaway screen for trying Gemini Nano on the phone. */
-@Serializable data object AiTestRoute
 
 /** [sessionId] is the workout just finished, when the photo is taken after one. */
 @Serializable data class PhotoCaptureRoute(val sessionId: String? = null)
@@ -100,15 +96,11 @@ fun FitnessNavHost() {
             composable<HomeRoute> {
                 HomeScreen(
                     onOpenWorkout = { navController.navigate(WorkoutRoute(it)) },
-                    onOpenAiTest = { navController.navigate(AiTestRoute) },
                     onOpenWeeklyReview = { navController.navigate(WeeklyReviewRoute) },
                 )
             }
             composable<WeeklyReviewRoute> {
                 WeeklyReviewScreen(onBack = { navController.popBackStack() })
-            }
-            composable<AiTestRoute> {
-                AiTestScreen(onBack = { navController.popBackStack() })
             }
             composable<ProgramsRoute> {
                 ProgramsScreen(onOpenProgram = { navController.navigate(ProgramEditorRoute(it)) })

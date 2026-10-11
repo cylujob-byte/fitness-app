@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,7 +59,6 @@ import com.fitnessapp.ui.readiness.ReadinessCard
 @Composable
 fun HomeScreen(
     onOpenWorkout: (String) -> Unit,
-    onOpenAiTest: () -> Unit,
     onOpenWeeklyReview: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -89,10 +87,7 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    // Long-press opens the AI test screen; not meant to be found by accident.
-                    Text("健身助手", modifier = Modifier.combinedClickable(onLongClick = onOpenAiTest, onClick = {}))
-                },
+                title = { Text("健身助手") },
                 actions = {
                     IconButton(onClick = onOpenWeeklyReview) {
                         Icon(Icons.Filled.Star, contentDescription = "每週回顧")

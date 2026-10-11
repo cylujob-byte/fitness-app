@@ -15,10 +15,10 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -497,6 +497,7 @@ private fun SetInputRow(
     val parsed = parseSet(value, reps, rpe, setup.mode, setup.maxLevel)
 
     Column(modifier.fillMaxWidth()) {
+        // The three fields share the full width; the button sits on the row below.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             LoadField(
                 value = value,
@@ -507,32 +508,29 @@ private fun SetInputRow(
                     value = convertInput(value, setup.mode, unit, unit.other)
                     unit = unit.other
                 },
-                modifier = Modifier.weight(1.5f),
+                modifier = Modifier.weight(1.4f),
             )
-            NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(0.8f))
-            NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(0.8f))
-            FilledIconButton(
-                onClick = { parsed?.let { (v, r, p) -> onSubmit(v, unit, r, p) } },
-                enabled = parsed != null,
-            ) {
-                Icon(Icons.Filled.Check, contentDescription = "記錄這組")
-            }
+            NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(1f))
+            NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(1f))
         }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(
                 selected = warmup,
                 onClick = { onWarmupChange(!warmup) },
                 label = { Text("熱身組") },
             )
-            if (setup.mode == LoadMode.PLATES) {
-                platesTotal(value, unit, setup)?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
+            Text(
+                if (setup.mode == LoadMode.PLATES) platesTotal(value, unit, setup).orEmpty() else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Button(
+                onClick = { parsed?.let { (v, r, p) -> onSubmit(v, unit, r, p) } },
+                enabled = parsed != null,
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = null)
+                Text("記錄這組", modifier = Modifier.padding(start = 4.dp))
             }
         }
     }
@@ -619,10 +617,10 @@ fun EditSetDialog(
                             value = convertInput(value, mode, unit, unit.other)
                             unit = unit.other
                         },
-                        modifier = Modifier.weight(1.5f),
+                        modifier = Modifier.weight(1.4f),
                     )
-                    NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(0.8f))
-                    NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(0.8f))
+                    NumberField(reps, { reps = it }, "次", KeyboardType.Number, Modifier.weight(1f))
+                    NumberField(rpe, { rpe = it }, "RPE", KeyboardType.Decimal, Modifier.weight(1f))
                 }
                 FilterChip(
                     selected = warmup,

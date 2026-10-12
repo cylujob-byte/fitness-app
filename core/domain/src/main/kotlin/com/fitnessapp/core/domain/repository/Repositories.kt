@@ -186,6 +186,14 @@ interface PhotoRepository {
 
     /** Removes the photo from the app and deletes the image from the gallery. */
     suspend fun delete(photo: BodyPhoto)
+
+    /**
+     * Re-creates photos the app can no longer read. Android only lets an app open images it
+     * created itself, which is lost when the app's data is cleared or it is reinstalled. Each
+     * `<photo id>.jpg` placed in the app's `files/photo-restore` folder is saved to the gallery
+     * again as the app's own image and its record repointed. Returns how many were restored.
+     */
+    suspend fun restoreFromFiles(): Int
 }
 
 /** A week's review wording as last generated. */

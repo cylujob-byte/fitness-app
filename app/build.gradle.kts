@@ -6,6 +6,12 @@
     alias(libs.plugins.hilt)
 }
 
+// Rises with every commit, so Android refuses to install an older build over a newer one
+// (an older build can't open a database a newer one has migrated).
+val commitCount: Int = runCatching {
+    providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+}.getOrDefault(1)
+
 android {
     namespace = "com.fitnessapp"
     compileSdk = 37
@@ -14,7 +20,7 @@ android {
         applicationId = "com.fitnessapp"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
+        versionCode = commitCount
         versionName = "0.1.0"
     }
 

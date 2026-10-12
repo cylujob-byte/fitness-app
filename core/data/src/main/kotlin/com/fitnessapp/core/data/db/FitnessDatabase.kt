@@ -1,5 +1,7 @@
 package com.fitnessapp.core.data.db
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.DeleteColumn
@@ -22,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyWeightEntity::class,
         WeeklyReviewEntity::class,
     ],
-    version = 9,
+    version = FitnessDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [
         // v2: programs, program days, planned exercises; program/target columns on sessions.
@@ -53,6 +55,23 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
     abstract fun bodyWeightDao(): BodyWeightDao
     abstract fun weeklyReviewDao(): WeeklyReviewDao
+
+    companion object {
+        const val NAME = "fitness.db"
+        const val VERSION = 9
+
+        /**
+         * True when the database on disk was written by a newer build than this one. Room has
+         * no way back from that and throws on first use, so the app checks before touching it.
+         */
+        fun isNewerThanApp(context: Context): Boolean {
+            val file = context.getDatabasePath(NAME)
+            if (!file.exists()) return false
+            return runCatching {
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { it.version > VERSION }
+            }.getOrDefault(false)
+        }
+    }
 
     @RenameTable(fromTableName = "planned_exercises", toTableName = "pool_exercises")
     @DeleteColumn.Entries(

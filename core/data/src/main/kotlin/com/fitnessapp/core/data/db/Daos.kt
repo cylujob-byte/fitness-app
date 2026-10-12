@@ -406,6 +406,12 @@ interface PhotoDao {
     @Upsert
     suspend fun upsert(photo: BodyPhotoEntity)
 
+    @Query("SELECT * FROM body_photos WHERE id = :id AND deleted = 0")
+    suspend fun get(id: String): BodyPhotoEntity?
+
+    @Query("UPDATE body_photos SET uri = :uri, updated_at = :now WHERE id = :id")
+    suspend fun setUri(id: String, uri: String, now: Long)
+
     @Query("UPDATE body_photos SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
 }

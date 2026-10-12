@@ -36,7 +36,7 @@ internal object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FitnessDatabase =
-        Room.databaseBuilder(context, FitnessDatabase::class.java, "fitness.db").build()
+        Room.databaseBuilder(context, FitnessDatabase::class.java, FitnessDatabase.NAME).build()
 
     @Provides
     fun provideExerciseDao(db: FitnessDatabase): ExerciseDao = db.exerciseDao()

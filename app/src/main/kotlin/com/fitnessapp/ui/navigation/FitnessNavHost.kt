@@ -111,7 +111,9 @@ fun FitnessNavHost() {
             composable<WorkoutRoute> { entry ->
                 val sessionId = entry.toRoute<WorkoutRoute>().sessionId
                 WorkoutScreen(
-                    onBack = { navController.popBackStack() },
+                    // Deleting a workout leaves twice: once on its own, once because the session is gone.
+                    // Popping by route makes the second one a no-op instead of popping home too.
+                    onBack = { navController.popBackStack<WorkoutRoute>(inclusive = true) },
                     // After a workout, prompt for today's photo in place of the workout screen.
                     onFinished = {
                         navController.navigate(PhotoCaptureRoute(sessionId)) {

@@ -33,4 +33,11 @@ class WorkoutCaloriesTest {
         // 5 MET × 70 kg × 1 h
         assertEquals(350.0, WorkoutCalories.totalKcal(70.0, 0, 60 * minute), 0.001)
     }
+
+    @Test
+    fun pausedTimeBurnsNothing() {
+        // 90 min with 30 min paused counts as 1 h
+        assertEquals(280.0, WorkoutCalories.activeKcal(70.0, 0, 90 * minute, 30 * minute), 0.001)
+        assertEquals(350.0, WorkoutCalories.totalKcal(70.0, 0, 90 * minute, 30 * minute), 0.001)
+    }
 }

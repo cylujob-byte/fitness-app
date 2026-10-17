@@ -2,6 +2,8 @@ package com.fitnessapp.ui.common
 
 import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.MuscleGroup
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,6 +39,9 @@ fun formatWeight(kg: Double): String =
     if (kg % 1.0 == 0.0) kg.toLong().toString() else "%.2f".format(Locale.US, kg).trimEnd('0').trimEnd('.')
 
 fun formatRpe(rpe: Double): String = formatWeight(rpe)
+
+/** A training volume with thousands separators: 4250.0 -> "4,250", 1312.5 -> "1,312.5" */
+fun formatVolume(kg: Double): String = DecimalFormat("#,##0.#", DecimalFormatSymbols(Locale.US)).format(kg)
 
 private val dateTimeFormatter = DateTimeFormatter.ofPattern("M月d日 (E) HH:mm", Locale.TAIWAN)
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.TAIWAN)

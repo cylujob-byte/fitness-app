@@ -28,6 +28,7 @@ internal class WeeklyReviewRepositoryImpl @Inject constructor(
     private val dao = db.weeklyReviewDao()
     private val setDao = db.loggedSetDao()
     private val weightDao = db.bodyWeightDao()
+    private val pauseDao = db.pauseDao()
 
     override suspend fun stats(weekStart: LocalDate): WeeklyStats {
         val from = weekStart.startMillis()
@@ -63,7 +64,7 @@ internal class WeeklyReviewRepositoryImpl @Inject constructor(
                 WeekSession(
                     startedAt = it.startedAt,
                     title = it.title,
-                    minutes = (((it.endedAt ?: it.startedAt) - it.startedAt) / 60_000).toInt(),
+                    minutes = (it.toDomain(pauseDao.getForSession(it.id)).activeMillis() / 60_000).toInt(),
                     note = it.note,
                 )
             },

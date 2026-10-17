@@ -37,6 +37,20 @@ data class SessionEntity(
     @ColumnInfo(name = "calories_kcal") val caloriesKcal: Double? = null,
 )
 
+/** A stretch of a workout that was paused; [endedAt] is null while it lasts. */
+@Entity(
+    tableName = "session_pauses",
+    indices = [Index("session_id")],
+)
+data class SessionPauseEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "session_id") val sessionId: String,
+    @ColumnInfo(name = "started_at") val startedAt: Long,
+    @ColumnInfo(name = "ended_at") val endedAt: Long?,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
 @Entity(
     tableName = "session_exercises",
     indices = [Index("session_id"), Index("exercise_id")],
@@ -156,6 +170,7 @@ data class SessionSummaryRow(
     @ColumnInfo(name = "exercise_count") val exerciseCount: Int,
     @ColumnInfo(name = "set_count") val setCount: Int,
     @ColumnInfo(name = "volume_kg") val volumeKg: Double,
+    @ColumnInfo(name = "paused_ms") val pausedMs: Long,
 )
 
 data class DayLastTrainedRow(

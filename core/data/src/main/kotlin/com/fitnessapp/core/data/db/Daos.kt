@@ -78,7 +78,9 @@ interface SessionDao {
                 WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0) AS set_count,
             (SELECT COALESCE(SUM(ls.weight_kg * ls.reps), 0) FROM logged_sets ls
                 JOIN session_exercises se ON ls.session_exercise_id = se.id
-                WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0 AND ls.is_warmup = 0) AS volume_kg
+                WHERE se.session_id = s.id AND se.deleted = 0 AND ls.deleted = 0 AND ls.is_warmup = 0) AS volume_kg,
+            (SELECT COALESCE(SUM(p.ended_at - p.started_at), 0) FROM session_pauses p
+                WHERE p.session_id = s.id AND p.deleted = 0 AND p.ended_at IS NOT NULL) AS paused_ms
         FROM workout_sessions s
         WHERE s.deleted = 0
         ORDER BY s.started_at DESC
@@ -133,6 +135,30 @@ interface SessionDao {
 
     @Query("UPDATE workout_sessions SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+}
+
+@Dao
+interface PauseDao {
+    @Query("SELECT * FROM session_pauses WHERE session_id = :sessionId AND deleted = 0 ORDER BY started_at")
+    fun observeForSession(sessionId: String): Flow<List<SessionPauseEntity>>
+
+    @Query("SELECT * FROM session_pauses WHERE session_id = :sessionId AND deleted = 0 ORDER BY started_at")
+    suspend fun getForSession(sessionId: String): List<SessionPauseEntity>
+
+    @Query("SELECT COUNT(*) FROM session_pauses WHERE session_id = :sessionId AND ended_at IS NULL AND deleted = 0")
+    suspend fun countOpen(sessionId: String): Int
+
+    @Upsert
+    suspend fun upsert(pause: SessionPauseEntity)
+
+    /** Ends the session's running pause at [at], if there is one. */
+    @Query(
+        """
+        UPDATE session_pauses SET ended_at = MAX(:at, started_at), updated_at = :now
+        WHERE session_id = :sessionId AND ended_at IS NULL AND deleted = 0
+        """
+    )
+    suspend fun closeOpen(sessionId: String, at: Long, now: Long)
 }
 
 @Dao

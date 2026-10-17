@@ -1,6 +1,7 @@
 package com.fitnessapp.core.domain.model
 
 import com.fitnessapp.core.domain.calc.ProgressionAdvice
+import com.fitnessapp.core.domain.calc.WorkoutTime
 
 enum class MuscleGroup {
     CHEST, BACK, QUADS, HAMSTRINGS, GLUTES, SHOULDERS, BICEPS, TRICEPS, CORE, CALVES,
@@ -32,9 +33,19 @@ data class WorkoutSession(
     val healthSyncedAt: Long? = null,
     /** Estimated active calories written with it; null when there was no body weight to estimate from. */
     val caloriesKcal: Double? = null,
+    /** Times the whole workout was paused, oldest first; the last may still be running. */
+    val pauses: List<PausePeriod> = emptyList(),
 ) {
     val isActive: Boolean get() = endedAt == null
+    val isPaused: Boolean get() = isActive && pauses.any { it.endedAt == null }
+
+    /** Time spent training so far, pauses left out. */
+    fun activeMillis(now: Long = System.currentTimeMillis()): Long =
+        WorkoutTime.activeMillis(startedAt, endedAt ?: now, pauses)
 }
+
+/** A stretch of a workout that was paused, e.g. waiting for equipment; [endedAt] is null while it lasts. */
+data class PausePeriod(val startedAt: Long, val endedAt: Long?)
 
 /** A body weight entry, as entered: [value] in [unit]. */
 data class BodyWeight(
@@ -92,4 +103,8 @@ data class SessionSummary(
     val exerciseCount: Int,
     val setCount: Int,
     val volumeKg: Double,
-)
+    val pausedMillis: Long = 0,
+) {
+    /** How long the finished workout took, pauses left out; null while it's still going. */
+    val activeMillis: Long? get() = endedAt?.let { (it - startedAt - pausedMillis).coerceAtLeast(0) }
+}

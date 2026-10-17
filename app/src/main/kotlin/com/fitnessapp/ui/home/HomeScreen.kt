@@ -52,7 +52,7 @@ import com.fitnessapp.ui.common.formatDaysAgo
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
 import com.fitnessapp.ui.common.formatTime
-import com.fitnessapp.ui.common.formatWeight
+import com.fitnessapp.ui.common.formatVolume
 import com.fitnessapp.ui.readiness.ReadinessCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -172,7 +172,7 @@ private fun TodayCard(
         Column(Modifier.padding(16.dp)) {
             when {
                 active != null -> {
-                    Text("訓練進行中", style = MaterialTheme.typography.titleMedium)
+                    Text(if (active.isPaused) "訓練已暫停" else "訓練進行中", style = MaterialTheme.typography.titleMedium)
                     Text(
                         listOfNotNull(active.title, "開始於 ${formatTime(active.startedAt)}").joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
@@ -234,12 +234,12 @@ private fun SessionSummaryCard(summary: SessionSummary, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                summary.endedAt?.let {
-                    Stat("時長", formatDuration((it - summary.startedAt) / 1000))
+                summary.activeMillis?.let {
+                    Stat("時長", formatDuration(it / 1000))
                 }
                 Stat("動作", summary.exerciseCount.toString())
                 Stat("組數", summary.setCount.toString())
-                Stat("總量", "${formatWeight(summary.volumeKg)} kg")
+                Stat("總量", "${formatVolume(summary.volumeKg)} kg")
             }
         }
     }

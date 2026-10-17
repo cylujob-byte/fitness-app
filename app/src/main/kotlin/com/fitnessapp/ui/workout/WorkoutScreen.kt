@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,6 +42,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,6 +59,7 @@ import com.fitnessapp.core.domain.model.SessionDetail
 import com.fitnessapp.core.domain.model.SessionExercise
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
+import com.fitnessapp.ui.common.formatVolume
 import com.fitnessapp.ui.readiness.ReadinessBanner
 import kotlinx.coroutines.delay
 
@@ -131,12 +140,17 @@ private fun WorkoutContent(
     }
     BackHandler(onBack = leave)
 
-    val elapsedSeconds by produceState(0L, session.startedAt, session.endedAt) {
+    // Training time with pauses left out; it stands still while paused.
+    val elapsedSeconds by produceState(0L, session) {
         while (true) {
-            value = ((session.endedAt ?: System.currentTimeMillis()) - session.startedAt) / 1000
-            if (session.endedAt != null) break
+            value = session.activeMillis() / 1000
+            if (!session.isActive || session.isPaused) break
             delay(1_000)
         }
+    }
+    // Same as the 總量 on the home screen: warm-ups left out, levels count as 0.
+    val volumeKg = remember(detail.exercises) {
+        detail.exercises.sumOf { exercise -> exercise.sets.filter { !it.isWarmup }.sumOf { it.weightKg * it.reps } }
     }
 
     Scaffold(
@@ -144,10 +158,29 @@ private fun WorkoutContent(
             TopAppBar(
                 title = {
                     Column {
-                        Text(
-                            if (session.isActive) "訓練中 · ${formatDuration(elapsedSeconds)}"
-                            else formatDateTime(session.startedAt)
-                        )
+                        if (session.isActive) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${if (session.isPaused) "已暫停" else "訓練中"} · ${formatDuration(elapsedSeconds)}" +
+                                        " · ${formatVolume(volumeKg)} kg",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (session.isPaused) MaterialTheme.colorScheme.tertiary else Color.Unspecified,
+                                    maxLines = 1,
+                                )
+                                IconButton(
+                                    onClick = if (session.isPaused) viewModel::resume else viewModel::pause,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        if (session.isPaused) Icons.Filled.PlayArrow else PauseIcon,
+                                        contentDescription = if (session.isPaused) "繼續計時" else "暫停計時",
+                                        tint = if (session.isPaused) MaterialTheme.colorScheme.tertiary else LocalContentColor.current,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(formatDateTime(session.startedAt))
+                        }
                         session.title?.let {
                             Text(
                                 it,
@@ -377,3 +410,23 @@ private fun WorkoutContent(
 
 /** The setup editor for [sessionExercise]; a null [setup] creates a new one. */
 private data class SetupEdit(val sessionExercise: SessionExercise, val setup: EquipmentSetup?)
+
+/** Material's pause icon, which material-icons-core doesn't include. */
+private val PauseIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Pause", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(6f, 19f)
+                horizontalLineToRelative(4f)
+                verticalLineTo(5f)
+                horizontalLineTo(6f)
+                close()
+                moveTo(14f, 5f)
+                verticalLineToRelative(14f)
+                horizontalLineToRelative(4f)
+                verticalLineTo(5f)
+                close()
+            }
+        }
+        .build()
+}

@@ -23,6 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyPhotoEntity::class,
         BodyWeightEntity::class,
         WeeklyReviewEntity::class,
+        SessionPauseEntity::class,
     ],
     version = FitnessDatabase.VERSION,
     exportSchema = true,
@@ -43,6 +44,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 7, to = 8),
         // v9: saved weekly reviews.
         AutoMigration(from = 8, to = 9),
+        // v10: pauses within a workout.
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -55,10 +58,11 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
     abstract fun bodyWeightDao(): BodyWeightDao
     abstract fun weeklyReviewDao(): WeeklyReviewDao
+    abstract fun pauseDao(): PauseDao
 
     companion object {
         const val NAME = "fitness.db"
-        const val VERSION = 9
+        const val VERSION = 10
 
         /**
          * True when the database on disk was written by a newer build than this one. Room has

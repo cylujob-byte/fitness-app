@@ -20,16 +20,16 @@ object WorkoutCalories {
 
     /**
      * Active calories only: the 1 MET of resting burn is left out, since Health Connect apps
-     * add the resting (basal) calories separately.
+     * add the resting (basal) calories separately. [pausedMillis] is left out of the time.
      */
-    fun activeKcal(bodyWeightKg: Double, startedAt: Long, endedAt: Long): Double {
-        val hours = (endedAt - startedAt).coerceAtLeast(0) / 3_600_000.0
+    fun activeKcal(bodyWeightKg: Double, startedAt: Long, endedAt: Long, pausedMillis: Long = 0): Double {
+        val hours = (endedAt - startedAt - pausedMillis).coerceAtLeast(0) / 3_600_000.0
         return (MET - 1.0) * bodyWeightKg * hours
     }
 
     /** Active plus resting calories: the full MET over the workout. */
-    fun totalKcal(bodyWeightKg: Double, startedAt: Long, endedAt: Long): Double {
-        val hours = (endedAt - startedAt).coerceAtLeast(0) / 3_600_000.0
+    fun totalKcal(bodyWeightKg: Double, startedAt: Long, endedAt: Long, pausedMillis: Long = 0): Double {
+        val hours = (endedAt - startedAt - pausedMillis).coerceAtLeast(0) / 3_600_000.0
         return MET * bodyWeightKg * hours
     }
 }

@@ -11,6 +11,7 @@ import com.fitnessapp.core.domain.model.Load
 import com.fitnessapp.core.domain.model.LoadMode
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.MuscleGroup
+import com.fitnessapp.core.domain.model.PausePeriod
 import com.fitnessapp.core.domain.model.SessionSummary
 import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
@@ -23,7 +24,9 @@ internal fun ExerciseEntity.toDomain() = Exercise(
     isCustom = isCustom,
 )
 
-internal fun SessionEntity.toDomain() = WorkoutSession(
+internal fun SessionPauseEntity.toDomain() = PausePeriod(startedAt = startedAt, endedAt = endedAt)
+
+internal fun SessionEntity.toDomain(pauses: List<SessionPauseEntity> = emptyList()) = WorkoutSession(
     id = id,
     startedAt = startedAt,
     endedAt = endedAt,
@@ -33,6 +36,7 @@ internal fun SessionEntity.toDomain() = WorkoutSession(
     programDayId = programDayId,
     healthSyncedAt = healthSyncedAt,
     caloriesKcal = caloriesKcal,
+    pauses = pauses.map { it.toDomain() },
 )
 
 internal fun LoggedSetEntity.toDomain() = LoggedSet(
@@ -54,6 +58,7 @@ internal fun SessionSummaryRow.toDomain() = SessionSummary(
     exerciseCount = exerciseCount,
     setCount = setCount,
     volumeKg = volumeKg,
+    pausedMillis = pausedMs,
 )
 
 internal fun HistorySetRow.toDomain() = HistorySet(

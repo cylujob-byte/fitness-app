@@ -170,6 +170,10 @@ class WorkoutViewModel @Inject constructor(
 
     fun saveNote(note: String) = launch { workoutRepository.saveNote(sessionId, note) }
 
+    fun pause() = launch { workoutRepository.pauseSession(sessionId) }
+
+    fun resume() = launch { workoutRepository.resumeSession(sessionId) }
+
     fun syncToHealth() = launch {
         _syncing.value = true
         _syncResult.value = healthSync.sync(sessionId)

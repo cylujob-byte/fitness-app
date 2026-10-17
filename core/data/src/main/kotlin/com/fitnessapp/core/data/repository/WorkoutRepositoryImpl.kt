@@ -7,6 +7,7 @@ import com.fitnessapp.core.data.db.SessionEntity
 import com.fitnessapp.core.data.db.SessionExerciseEntity
 import com.fitnessapp.core.data.db.EquipmentSetupEntity
 import com.fitnessapp.core.data.db.SessionExerciseRow
+import com.fitnessapp.core.data.db.SessionPauseEntity
 import com.fitnessapp.core.data.db.toDomain
 import com.fitnessapp.core.domain.calc.ExerciseProgress
 import com.fitnessapp.core.domain.calc.ExerciseReview
@@ -27,6 +28,8 @@ import com.fitnessapp.core.domain.repository.WorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import java.util.UUID
@@ -40,6 +43,7 @@ internal class WorkoutRepositoryImpl @Inject constructor(
     private val sessionExerciseDao = db.sessionExerciseDao()
     private val setDao = db.loggedSetDao()
     private val setupDao = db.setupDao()
+    private val pauseDao = db.pauseDao()
 
     private fun now() = System.currentTimeMillis()
     private fun newId() = UUID.randomUUID().toString()
@@ -47,8 +51,12 @@ internal class WorkoutRepositoryImpl @Inject constructor(
     override fun observeSummaries(): Flow<List<SessionSummary>> =
         sessionDao.observeSummaries().map { rows -> rows.map { it.toDomain() } }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeActiveSession(): Flow<WorkoutSession?> =
-        sessionDao.observeActive().map { it?.toDomain() }
+        sessionDao.observeActive().flatMapLatest { session ->
+            if (session == null) flowOf(null)
+            else pauseDao.observeForSession(session.id).map { session.toDomain(it) }
+        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeSessionDetail(sessionId: String): Flow<SessionDetail?> =
@@ -57,13 +65,14 @@ internal class WorkoutRepositoryImpl @Inject constructor(
             sessionExerciseDao.observeForSession(sessionId),
             setDao.observeForSession(sessionId),
             setupDao.observeAll(),
-        ) { session, exercises, sets, setups -> DetailInputs(session, exercises, sets, setups) }
-            .mapLatest { (session, exercises, sets, setupRows) ->
+            pauseDao.observeForSession(sessionId),
+        ) { session, exercises, sets, setups, pauses -> DetailInputs(session, exercises, sets, setups, pauses) }
+            .mapLatest { (session, exercises, sets, setupRows, pauses) ->
                 if (session == null) return@mapLatest null
                 val setsByExercise = sets.groupBy { it.sessionExerciseId }
                 val setupsByExercise = setupRows.map { it.toDomain() }.groupBy { it.exerciseId }
                 SessionDetail(
-                    session = session.toDomain(),
+                    session = session.toDomain(pauses),
                     exercises = exercises.map { row ->
                         val exercise = row.exercise.toDomain()
                         val default = EquipmentSetup.defaultFor(exercise)
@@ -99,6 +108,7 @@ internal class WorkoutRepositoryImpl @Inject constructor(
         val exercises: List<SessionExerciseRow>,
         val sets: List<LoggedSetEntity>,
         val setups: List<EquipmentSetupEntity>,
+        val pauses: List<SessionPauseEntity>,
     )
 
     private suspend fun otherSetupReference(
@@ -160,7 +170,24 @@ internal class WorkoutRepositoryImpl @Inject constructor(
         setDao.observeHistory(exerciseId).map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun finishSession(sessionId: String, note: String) {
-        sessionDao.finish(sessionId, now(), note.trim())
+        db.withTransaction {
+            val now = now()
+            pauseDao.closeOpen(sessionId, now, now)
+            sessionDao.finish(sessionId, now, note.trim())
+        }
+    }
+
+    override suspend fun pauseSession(sessionId: String) {
+        db.withTransaction {
+            if (sessionDao.get(sessionId)?.endedAt != null || pauseDao.countOpen(sessionId) > 0) return@withTransaction
+            val now = now()
+            pauseDao.upsert(SessionPauseEntity(id = newId(), sessionId = sessionId, startedAt = now, endedAt = null, updatedAt = now))
+        }
+    }
+
+    override suspend fun resumeSession(sessionId: String) {
+        val now = now()
+        pauseDao.closeOpen(sessionId, now, now)
     }
 
     override suspend fun saveNote(sessionId: String, note: String) {
@@ -260,6 +287,8 @@ internal class WorkoutRepositoryImpl @Inject constructor(
                     isWarmup = isWarmup,
                 )
             )
+            // Logging a set means training has started again, even if 繼續 wasn't tapped.
+            pauseDao.closeOpen(sessionExercise.sessionId, now, now)
         }
     }
 

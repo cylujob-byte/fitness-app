@@ -11,6 +11,7 @@ import com.fitnessapp.core.domain.model.Equipment
 import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.MuscleGroup
+import com.fitnessapp.core.domain.model.PausePeriod
 import com.fitnessapp.core.domain.model.Program
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.ProgramTemplate
@@ -62,7 +63,12 @@ interface WorkoutRepository {
     /** Every logged working set (no warm-ups) of the exercise across all its setups, oldest first. */
     fun observeExerciseHistory(exerciseId: String): Flow<List<HistorySet>>
 
+    /** Closes a pause still running at the finish, so the time after it doesn't count. */
     suspend fun finishSession(sessionId: String, note: String)
+
+    /** Stops the workout clock, e.g. while waiting for equipment; does nothing if already paused. */
+    suspend fun pauseSession(sessionId: String)
+    suspend fun resumeSession(sessionId: String)
     suspend fun saveNote(sessionId: String, note: String)
 
     /**
@@ -83,6 +89,7 @@ interface WorkoutRepository {
     /**
      * [value] is entered the way the exercise's setup records it: a weight, plates per side
      * (the setup's base weight is added), or a level; [unit] is ignored for levels.
+     * Logging a set resumes a paused workout.
      */
     suspend fun addSet(sessionExerciseId: String, value: Double, unit: WeightUnit, reps: Int, rpe: Double?, isWarmup: Boolean)
 
@@ -134,6 +141,8 @@ data class HealthWorkout(
     val title: String,
     val startedAt: Long,
     val endedAt: Long,
+    /** Paused stretches within [startedAt, endedAt], all closed. */
+    val pauses: List<PausePeriod> = emptyList(),
     /** Null leaves calories out (and removes ones written before); same for [totalKcal]. */
     val activeKcal: Double?,
     /** Active plus resting calories over the workout. */

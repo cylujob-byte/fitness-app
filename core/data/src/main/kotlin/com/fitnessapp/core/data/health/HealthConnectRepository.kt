@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.NutritionRecord
@@ -101,6 +102,13 @@ internal class HealthConnectRepository @Inject constructor(
                     metadata = Metadata.manualEntry(sessionClientId(workout.sessionId), version, device),
                     exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
                     title = workout.title,
+                    segments = workout.pauses.map {
+                        ExerciseSegment(
+                            startTime = Instant.ofEpochMilli(it.startedAt),
+                            endTime = Instant.ofEpochMilli(it.endedAt!!),
+                            segmentType = ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE,
+                        )
+                    },
                 ),
             )
             workout.activeKcal?.let { kcal ->

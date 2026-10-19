@@ -26,7 +26,10 @@ class ExerciseLibraryViewModel @Inject constructor(
     }
 
     fun delete(exercise: Exercise) {
-        if (!exercise.isCustom) return
         viewModelScope.launch { exerciseRepository.delete(exercise.id) }
+    }
+
+    fun rename(exercise: Exercise, name: String) {
+        viewModelScope.launch { exerciseRepository.rename(exercise.id, name) }
     }
 }

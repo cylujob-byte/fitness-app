@@ -49,6 +49,8 @@ fun ExerciseLibraryScreen(
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Exercise?>(null) }
+    var menuFor by remember { mutableStateOf<Exercise?>(null) }
+    var renaming by remember { mutableStateOf<Exercise?>(null) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("動作庫") }) },
@@ -62,7 +64,7 @@ fun ExerciseLibraryScreen(
         ExerciseList(
             exercises = exercises,
             onClick = { onOpenExercise(it.id) },
-            onLongClick = { if (it.isCustom) pendingDelete = it },
+            onLongClick = { menuFor = it },
             modifier = Modifier.padding(padding),
         )
     }
@@ -78,6 +80,31 @@ fun ExerciseLibraryScreen(
         )
     }
 
+    menuFor?.let { exercise ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            title = { Text(exercise.name) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        renaming = exercise
+                        menuFor = null
+                    }) {
+                        Text("改名")
+                    }
+                    TextButton(onClick = {
+                        pendingDelete = exercise
+                        menuFor = null
+                    }) {
+                        Text("刪除")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { menuFor = null }) { Text("取消") } },
+        )
+    }
+
     pendingDelete?.let { exercise ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -90,6 +117,20 @@ fun ExerciseLibraryScreen(
                 }) { Text("刪除") }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+
+    renaming?.let { exercise ->
+        RenameExerciseDialog(
+            exercise = exercise,
+            existing = exercises,
+            onDismiss = {
+                renaming = null
+            },
+            onConfirm = { name ->
+                viewModel.rename(exercise, name)
+                renaming = null
+            }
         )
     }
 }
@@ -150,4 +191,40 @@ fun AddExerciseDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+@Composable
+fun RenameExerciseDialog(
+    exercise: Exercise,
+    existing: List<Exercise>,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(exercise.name) }
+    val duplicate = existing.firstOrNull { it.id != exercise.id && it.name.equals(name.trim(), ignoreCase = true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("改名") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("名稱") },
+                isError = duplicate != null,
+                supportingText = duplicate?.let { { Text("動作庫已有「${it.name}」") } },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm(name.trim())
+            }, enabled = name.isNotBlank() && duplicate == null) {
+                Text("儲存")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+
 }

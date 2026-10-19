@@ -47,6 +47,10 @@ internal class ExerciseRepositoryImpl @Inject constructor(
         dao.softDelete(id, System.currentTimeMillis())
     }
 
+    override suspend fun rename(id: String, name: String) {
+        dao.rename(id, name.trim(), System.currentTimeMillis())
+    }
+
     override fun observeSetups(exerciseId: String): Flow<List<EquipmentSetup>> =
         setupDao.observeForExercise(exerciseId).map { rows -> rows.map { it.toDomain() } }
 

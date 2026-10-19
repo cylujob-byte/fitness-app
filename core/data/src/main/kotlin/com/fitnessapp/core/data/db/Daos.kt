@@ -28,6 +28,9 @@ interface ExerciseDao {
 
     @Query("UPDATE exercises SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE exercises SET name = :name, updated_at = :now WHERE id = :id")
+    suspend fun rename(id: String, name: String, now: Long)
 }
 
 @Dao

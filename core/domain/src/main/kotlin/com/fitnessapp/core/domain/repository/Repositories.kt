@@ -26,6 +26,7 @@ interface ExerciseRepository {
     fun observeAll(): Flow<List<Exercise>>
     suspend fun add(name: String, muscleGroup: MuscleGroup, equipment: Equipment): Exercise
     suspend fun delete(id: String)
+    suspend fun rename(id: String, name: String)
 
     /** The exercise's equipment setups, the default one first. */
     fun observeSetups(exerciseId: String): Flow<List<EquipmentSetup>>

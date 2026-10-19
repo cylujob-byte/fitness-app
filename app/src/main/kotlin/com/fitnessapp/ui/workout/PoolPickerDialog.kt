@@ -53,6 +53,8 @@ fun PoolPickerDialog(
     /** Creates a new library exercise and adds it to the workout. */
     onCreate: (String, MuscleGroup, Equipment) -> Unit,
     onDismiss: () -> Unit,
+    muscleFilter: MuscleGroup?,
+    onMuscleFilterChange: (MuscleGroup?) -> Unit,
 ) {
     var libraryRequested by rememberSaveable { mutableStateOf(false) }
     /** The name to start the new-exercise dialog with; null while it is closed. */
@@ -93,6 +95,8 @@ fun PoolPickerDialog(
                     modifier = Modifier.padding(padding),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     onCreate = { creating = it },
+                    muscleFilter = muscleFilter,
+                    onMuscleFilterChange = onMuscleFilterChange,
                 )
                 return@Scaffold
             }

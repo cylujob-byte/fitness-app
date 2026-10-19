@@ -190,6 +190,13 @@ class WorkoutViewModel @Inject constructor(
     fun adjustRest(deltaSeconds: Int) = restTimer.adjust(deltaSeconds)
     fun skipRest() = restTimer.cancel()
 
+    private val _muscleFilter = MutableStateFlow<MuscleGroup?>(null)
+    val muscleFilter: StateFlow<MuscleGroup?> = _muscleFilter.asStateFlow()
+
+    fun setMuscleFilter(group: MuscleGroup?) {
+        _muscleFilter.value = group
+    }
+
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

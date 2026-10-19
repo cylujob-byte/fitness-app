@@ -88,4 +88,12 @@ internal class ExerciseRepositoryImpl @Inject constructor(
         // created_at = 0 keeps the default setup first in every list.
         setupDao.insertMissing(dao.getAll().map { EquipmentSetup.defaultFor(it.toDomain()).toEntity(0, now) })
     }
+
+    override fun observeDeleted(): Flow<List<Exercise>> =
+        dao.observeDeleted().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun restore(id: String) {
+        val now = System.currentTimeMillis()
+        dao.restore(id, now)
+    }
 }

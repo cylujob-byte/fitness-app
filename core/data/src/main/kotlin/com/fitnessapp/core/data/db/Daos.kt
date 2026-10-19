@@ -16,6 +16,9 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises")
     fun observeAllIncludingDeleted(): Flow<List<ExerciseEntity>>
 
+    @Query("SELECT * FROM exercises WHERE deleted = 1 ORDER BY name")
+    fun observeDeleted(): Flow<List<ExerciseEntity>>
+
     /** Inserts rows whose ID doesn't exist yet; existing rows are left untouched. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissing(exercises: List<ExerciseEntity>)
@@ -31,6 +34,9 @@ interface ExerciseDao {
 
     @Query("UPDATE exercises SET name = :name, updated_at = :now WHERE id = :id")
     suspend fun rename(id: String, name: String, now: Long)
+
+    @Query("UPDATE exercises SET deleted = 0, updated_at = :now WHERE id = :id")
+    suspend fun restore(id: String, now: Long)
 }
 
 @Dao

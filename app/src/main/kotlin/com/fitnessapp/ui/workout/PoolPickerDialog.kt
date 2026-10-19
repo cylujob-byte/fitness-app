@@ -55,6 +55,8 @@ fun PoolPickerDialog(
     onDismiss: () -> Unit,
     muscleFilter: MuscleGroup?,
     onMuscleFilterChange: (MuscleGroup?) -> Unit,
+    deletedExercises: List<Exercise>,
+    onRestore: (Exercise) -> Unit,
 ) {
     var libraryRequested by rememberSaveable { mutableStateOf(false) }
     /** The name to start the new-exercise dialog with; null while it is closed. */
@@ -159,6 +161,11 @@ fun PoolPickerDialog(
                 creating = null
                 onPick(it)
             },
+            deleted = deletedExercises,
+            onRestore = {
+                creating = null
+                onRestore.invoke(it)
+            }
         )
     }
 }

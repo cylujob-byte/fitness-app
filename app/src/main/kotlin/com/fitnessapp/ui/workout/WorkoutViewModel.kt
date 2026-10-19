@@ -88,6 +88,9 @@ class WorkoutViewModel @Inject constructor(
     val exercises: StateFlow<List<Exercise>> = exerciseRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val deletedExercises: StateFlow<List<Exercise>> = exerciseRepository.observeDeleted()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /**
      * The session's program day pool followed by its program's shared pools; empty for a free
      * workout, null while loading.
@@ -125,6 +128,12 @@ class WorkoutViewModel @Inject constructor(
     }
 
     fun addExercise(exercise: Exercise) = launch { workoutRepository.addExercise(sessionId, exercise.id) }
+
+    /** Puts a deleted exercise back in the library and adds it to this workout. */
+    fun restoreExercise(exercise: Exercise) = launch {
+        exerciseRepository.restore(exercise.id)
+        workoutRepository.addExercise(sessionId, exercise.id)
+    }
 
     /** Adds a new exercise to the library and to this workout; program pools are left alone. */
     fun createExercise(name: String, muscleGroup: MuscleGroup, equipment: Equipment) = launch {

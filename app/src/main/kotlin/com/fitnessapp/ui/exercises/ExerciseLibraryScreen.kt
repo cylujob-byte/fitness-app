@@ -47,6 +47,7 @@ fun ExerciseLibraryScreen(
     viewModel: ExerciseLibraryViewModel = hiltViewModel(),
 ) {
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
+    val deletedExercises by viewModel.deletedExercises.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Exercise?>(null) }
     var menuFor by remember { mutableStateOf<Exercise?>(null) }
@@ -75,6 +76,11 @@ fun ExerciseLibraryScreen(
             onDismiss = { showAddDialog = false },
             onConfirm = { name, muscle, equipment ->
                 viewModel.add(name, muscle, equipment)
+                showAddDialog = false
+            },
+            deleted = deletedExercises,
+            onRestore = {
+                viewModel.restore(it)
                 showAddDialog = false
             },
         )
@@ -145,11 +151,15 @@ fun AddExerciseDialog(
     existing: List<Exercise> = emptyList(),
     /** When set, a name already in [existing] offers to use that exercise instead. */
     onUseExisting: ((Exercise) -> Unit)? = null,
+    deleted: List<Exercise>,
+    onRestore: ((Exercise) -> Unit),
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     val duplicate = existing.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
     var muscle by rememberSaveable { mutableStateOf(MuscleGroup.CHEST) }
     var equipment by rememberSaveable { mutableStateOf(Equipment.BARBELL) }
+    val deletedMatch = if (duplicate == null) deleted.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } else null
+    var askRestore by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -184,13 +194,35 @@ fun AddExerciseDialog(
                 TextButton(onClick = { onUseExisting(duplicate) }) { Text("改用這個") }
             } else {
                 TextButton(
-                    onClick = { onConfirm(name.trim(), muscle, equipment) },
+                    onClick = {
+                        if (deletedMatch != null) {
+                            askRestore = true
+                        } else {
+                            onConfirm(name.trim(), muscle, equipment)
+                        }
+                    },
                     enabled = name.isNotBlank() && duplicate == null,
                 ) { Text("新增") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+
+    if (askRestore && deletedMatch != null) {
+        AlertDialog(
+            onDismissRequest = { askRestore = false },
+            title = { Text("之前刪除過「${deletedMatch.name}」") },
+            text = { Text("${deletedMatch.muscleGroup.label}・${deletedMatch.equipment.label}。要找回它並延續舊紀錄嗎？") },
+            confirmButton = { TextButton(onClick = {
+                onRestore.invoke(deletedMatch)
+                askRestore = false
+            }) { Text("找回") } },
+            dismissButton = { TextButton(onClick = {
+                onConfirm(name.trim(), muscle, equipment)
+                askRestore = false
+            }) { Text("建立新的") } },
+        )
+    }
 }
 
 @Composable

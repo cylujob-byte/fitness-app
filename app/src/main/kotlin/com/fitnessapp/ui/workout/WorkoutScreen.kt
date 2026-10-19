@@ -123,6 +123,7 @@ private fun WorkoutContent(
     val syncResult by viewModel.syncResult.collectAsStateWithLifecycle()
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
     val muscleFilter by viewModel.muscleFilter.collectAsStateWithLifecycle()
+    val deletedExercises by viewModel.deletedExercises.collectAsStateWithLifecycle()
 
     // Saved with 完成; a finished workout's note can be edited and saved again.
     var note by rememberSaveable(session.id) { mutableStateOf(session.note) }
@@ -322,6 +323,11 @@ private fun WorkoutContent(
             onDismiss = { showPicker = false },
             muscleFilter = muscleFilter,
             onMuscleFilterChange = viewModel::setMuscleFilter,
+            deletedExercises = deletedExercises,
+            onRestore = {
+                viewModel.restoreExercise(it)
+                showPicker = false
+            },
         )
     }
 

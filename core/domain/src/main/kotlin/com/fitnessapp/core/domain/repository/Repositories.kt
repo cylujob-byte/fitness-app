@@ -42,6 +42,12 @@ interface ExerciseRepository {
 
     /** Inserts any built-in exercises, and default setups, that aren't in the database yet. */
     suspend fun ensureSeeded()
+
+    /** Exercises removed from the library; their history is kept and they can be restored. */
+    fun observeDeleted(): Flow<List<Exercise>>
+
+    /** Puts a deleted exercise back in the library, with its history. */
+    suspend fun restore(id: String)
 }
 
 interface WorkoutRepository {

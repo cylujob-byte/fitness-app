@@ -16,7 +16,7 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises")
     fun observeAllIncludingDeleted(): Flow<List<ExerciseEntity>>
 
-    @Query("SELECT * FROM exercises WHERE deleted = 1 ORDER BY name")
+    @Query("SELECT * FROM exercises WHERE deleted = 1 ORDER BY name, updated_at DESC")
     fun observeDeleted(): Flow<List<ExerciseEntity>>
 
     /** Inserts rows whose ID doesn't exist yet; existing rows are left untouched. */

@@ -158,7 +158,7 @@ fun AddExerciseDialog(
     val duplicate = existing.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
     var muscle by rememberSaveable { mutableStateOf(MuscleGroup.CHEST) }
     var equipment by rememberSaveable { mutableStateOf(Equipment.BARBELL) }
-    val deletedMatch = if (duplicate == null) deleted.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } else null
+    val deletedMatches = if (duplicate == null) deleted.filter { it.name.equals(name.trim(), ignoreCase = true) } else emptyList()
     var askRestore by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -195,7 +195,7 @@ fun AddExerciseDialog(
             } else {
                 TextButton(
                     onClick = {
-                        if (deletedMatch != null) {
+                        if (deletedMatches.isNotEmpty()) {
                             askRestore = true
                         } else {
                             onConfirm(name.trim(), muscle, equipment)
@@ -208,15 +208,24 @@ fun AddExerciseDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 
-    if (askRestore && deletedMatch != null) {
+    if (askRestore && deletedMatches.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { askRestore = false },
-            title = { Text("之前刪除過「${deletedMatch.name}」") },
-            text = { Text("${deletedMatch.muscleGroup.label}・${deletedMatch.equipment.label}。要找回它並延續舊紀錄嗎？") },
-            confirmButton = { TextButton(onClick = {
-                onRestore.invoke(deletedMatch)
-                askRestore = false
-            }) { Text("找回") } },
+            title = { Text("之前刪除過「${name.trim()}」") },
+            text = {
+                Column {
+                    Text("要找回並延續舊紀錄嗎？")
+                    deletedMatches.forEach { exercise ->
+                        TextButton(onClick = {
+                            onRestore.invoke(exercise)
+                            askRestore = false
+                        }) {
+                            Text("找回：${exercise.muscleGroup.label}・${exercise.equipment.label}")
+                        }
+                    }
+                }
+            },
+            confirmButton = { },
             dismissButton = { TextButton(onClick = {
                 onConfirm(name.trim(), muscle, equipment)
                 askRestore = false

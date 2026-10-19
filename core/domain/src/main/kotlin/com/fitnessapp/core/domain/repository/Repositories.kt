@@ -48,6 +48,9 @@ interface ExerciseRepository {
 
     /** Puts a deleted exercise back in the library, with its history. */
     suspend fun restore(id: String)
+
+    /** Saves the order of one muscle group's exercises as dragged; [ids] are in their new order. */
+    suspend fun reorder(ids: List<String>)
 }
 
 interface WorkoutRepository {

@@ -36,6 +36,7 @@ internal class ExerciseRepositoryImpl @Inject constructor(
             equipment = equipment.name,
             isCustom = true,
             updatedAt = now,
+            sortOrder = dao.minSortOrder(muscleGroup.name) - 1,
         )
         dao.upsert(listOf(entity))
         val exercise = entity.toDomain()
@@ -95,5 +96,12 @@ internal class ExerciseRepositoryImpl @Inject constructor(
     override suspend fun restore(id: String) {
         val now = System.currentTimeMillis()
         dao.restore(id, now)
+    }
+
+    override suspend fun reorder(ids: List<String>) {
+        db.withTransaction {
+            val now = System.currentTimeMillis()
+            ids.forEachIndexed { index, id -> dao.setSortOrder(id, index, now) }
+        }
     }
 }

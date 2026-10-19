@@ -17,6 +17,7 @@ data class ExerciseEntity(
     @ColumnInfo(name = "is_custom") val isCustom: Boolean,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     val deleted: Boolean = false,
+    @ColumnInfo(name = "sort_order", defaultValue = "0") val sortOrder: Int = 0,
 )
 
 @Entity(

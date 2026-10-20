@@ -36,6 +36,10 @@ class ExerciseLibraryViewModel @Inject constructor(
         viewModelScope.launch { exerciseRepository.rename(exercise.id, name) }
     }
 
+    fun reorder(ids: List<String>) {
+        viewModelScope.launch { exerciseRepository.reorder(ids) }
+    }
+
     fun restore(exercise: Exercise) {
         viewModelScope.launch { exerciseRepository.restore(exercise.id) }
     }

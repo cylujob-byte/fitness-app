@@ -45,6 +45,7 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:data"))
+    implementation(project(":core:reorder"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

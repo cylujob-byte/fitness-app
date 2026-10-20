@@ -52,9 +52,18 @@ fun ExerciseLibraryScreen(
     var pendingDelete by remember { mutableStateOf<Exercise?>(null) }
     var menuFor by remember { mutableStateOf<Exercise?>(null) }
     var renaming by remember { mutableStateOf<Exercise?>(null) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("動作庫") }) },
+        topBar = { TopAppBar(
+            title = {
+                Text("動作庫")
+            },
+            actions = {
+                TextButton(onClick = { sorting = !sorting }) { Text(if (sorting) "完成" else "排序") }
+            },
+        )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "新增自訂動作")
@@ -67,6 +76,7 @@ fun ExerciseLibraryScreen(
             onClick = { onOpenExercise(it.id) },
             onLongClick = { menuFor = it },
             modifier = Modifier.padding(padding),
+            onReorder = if (sorting) viewModel::reorder else null,
         )
     }
 

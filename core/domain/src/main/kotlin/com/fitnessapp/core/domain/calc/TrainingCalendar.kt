@@ -1,7 +1,6 @@
 package com.fitnessapp.core.domain.calc
 
 import com.fitnessapp.core.domain.model.SessionSummary
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -11,7 +10,7 @@ object TrainingCalendar {
     fun minutesByDay(summaries: List<SessionSummary>, zoneId: ZoneId): Map<LocalDate, Int> {
         return summaries
             .filter { it.endedAt != null }
-            .groupBy { Instant.ofEpochMilli(it.startedAt).atZone(zoneId).toLocalDate() }
+            .groupBy { it.startDate(zoneId) }
             .mapValues { (_, sessions) -> (sessions.sumOf { it.activeMillis ?: 0L } / 60_000L).toInt() }
     }
 

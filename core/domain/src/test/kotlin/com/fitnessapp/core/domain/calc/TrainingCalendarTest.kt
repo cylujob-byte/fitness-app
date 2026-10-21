@@ -44,8 +44,8 @@ class TrainingCalendarTest {
     @Test
     fun totalTrainingTimeFirstInSameDay() {
         val summaries = listOf(
-            session(at("2026-10-21T07:00"), millis(29,30)),
-            session(at("2026-10-21T09:00"), millis(29,30)),
+            session(at("2026-10-21T07:00"), millis(29, 30)),
+            session(at("2026-10-21T09:00"), millis(29, 30)),
             )
 
         assertEquals(59, TrainingCalendar.minutesByDay(summaries, taipei)[LocalDate.of(2026, 10, 21)])
@@ -54,8 +54,8 @@ class TrainingCalendarTest {
     @Test
     fun excludeNotFinishedTraining() {
         val summaries = listOf(
-            session(at("2026-10-21T07:00"), millis(29,30)),
-            session(at("2026-10-21T09:00"), millis(29,30), finished = false),
+            session(at("2026-10-21T07:00"), millis(29, 30)),
+            session(at("2026-10-21T09:00"), millis(29, 30), finished = false),
         )
 
         assertEquals(29, TrainingCalendar.minutesByDay(summaries, taipei)[LocalDate.of(2026, 10, 21)])
@@ -64,7 +64,7 @@ class TrainingCalendarTest {
     @Test
     fun crossMidnightTrainingCountAsStartDate() {
         val summaries = listOf(
-            session(at("2026-10-21T23:30"), millis(70,0)),
+            session(at("2026-10-21T23:30"), millis(70, 0)),
         )
 
         assertEquals(70, TrainingCalendar.minutesByDay(summaries, taipei)[LocalDate.of(2026, 10, 21)])
@@ -74,7 +74,7 @@ class TrainingCalendarTest {
     @Test
     fun lessThanOneMinutesTrainingCountAsZero() {
         val summaries = listOf(
-            session(at("2026-10-21T07:00"), millis(0,40)),
+            session(at("2026-10-21T07:00"), millis(0, 40)),
         )
 
         assertEquals(0, TrainingCalendar.minutesByDay(summaries, taipei)[LocalDate.of(2026, 10, 21)])

@@ -39,7 +39,6 @@ data class HomeUiState(
     val program: Program? = null,
     /** Start time of the last session per program day ID. */
     val lastTrained: Map<String, Long> = emptyMap(),
-    val history: List<SessionSummary> = emptyList(),
     /** Minutes trained per day, for the calendar's colors. */
     val minutesByDay: Map<LocalDate, Int> = emptyMap(),
     /** Finished workouts per day, newest first. */
@@ -84,7 +83,6 @@ class HomeViewModel @Inject constructor(
             activeSession = active,
             program = program,
             lastTrained = lastTrained,
-            history = finished,
             minutesByDay = TrainingCalendar.minutesByDay(finished, zone),
             sessionsByDay = finished.groupBy { it.startDate(zone) },
         )

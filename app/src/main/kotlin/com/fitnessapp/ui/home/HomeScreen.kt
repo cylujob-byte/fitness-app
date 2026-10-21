@@ -36,9 +36,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -48,12 +53,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.SessionSummary
 import com.fitnessapp.core.domain.repository.HealthAvailability
+import com.fitnessapp.ui.common.formatDate
 import com.fitnessapp.ui.common.formatDaysAgo
 import com.fitnessapp.ui.common.formatDateTime
 import com.fitnessapp.ui.common.formatDuration
 import com.fitnessapp.ui.common.formatTime
 import com.fitnessapp.ui.common.formatVolume
 import com.fitnessapp.ui.readiness.ReadinessCard
+import java.time.LocalDate
+import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +77,9 @@ fun HomeScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { viewModel.onPermissionResult(it) }
+
+    var selectedDate by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var visibleMonth by rememberSaveable { mutableStateOf(YearMonth.from(selectedDate)) }
 
     LaunchedEffect(Unit) {
         viewModel.permissionEvents.collect { event ->
@@ -139,18 +150,52 @@ fun HomeScreen(
                 Text("訓練紀錄", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             }
 
-            if (!state.loading && state.history.isEmpty()) {
-                item {
-                    Text(
-                        "還沒有紀錄，完成第一次訓練後會顯示在這裡。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MonthCalendar(
+                        month = visibleMonth,
+                        selectedDate = selectedDate,
+                        today = LocalDate.now(),
+                        minutesByDay = state.minutesByDay,
+                        onSelect = {
+                            selectedDate = it
+                        },
+                        onMonthChange = {
+                            visibleMonth = it
+                        },
+                        modifier = Modifier.padding(8.dp)
                     )
                 }
             }
 
-            items(state.history, key = { it.id }) { summary ->
-                SessionSummaryCard(summary, onClick = { onOpenWorkout(summary.id) })
+            item {
+                Text(text = formatDate(selectedDate), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+            }
+
+            val daySessions = state.sessionsByDay[selectedDate].orEmpty()
+
+            when {
+                state.loading -> { }
+
+                daySessions.isEmpty() -> {
+                    item {
+                        Text(
+                            text = "沒有訓練紀錄",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                else -> {
+                    items(daySessions, key = { it.id }) { summary ->
+                        SessionSummaryCard(summary) {
+                            onOpenWorkout(summary.id)
+                        }
+                    }
+                }
             }
         }
     }
@@ -192,7 +237,9 @@ private fun TodayCard(
                         Card(
                             onClick = { onOpenDay(day) },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
                         ) {
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(day.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -226,7 +273,9 @@ private fun TodayCard(
 
 @Composable
 private fun SessionSummaryCard(summary: SessionSummary, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Card(modifier = Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp)) {
             Text(formatDateTime(summary.startedAt), style = MaterialTheme.typography.titleSmall)
             summary.title?.let {

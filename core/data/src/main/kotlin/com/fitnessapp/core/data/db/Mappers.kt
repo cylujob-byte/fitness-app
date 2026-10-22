@@ -12,6 +12,7 @@ import com.fitnessapp.core.domain.model.LoadMode
 import com.fitnessapp.core.domain.model.LoggedSet
 import com.fitnessapp.core.domain.model.MuscleGroup
 import com.fitnessapp.core.domain.model.PausePeriod
+import com.fitnessapp.core.domain.model.PhoneTilt
 import com.fitnessapp.core.domain.model.SessionSummary
 import com.fitnessapp.core.domain.model.WeightUnit
 import com.fitnessapp.core.domain.model.WorkoutSession
@@ -99,6 +100,7 @@ internal fun BodyPhotoRow.toDomain() = BodyPhoto(
     sessionId = photo.sessionId,
     sessionTitle = sessionTitle,
     zoomRatio = photo.zoomRatio,
+    tilt = if (photo.tiltPitch != null && photo.tiltRoll != null) PhoneTilt(photo.tiltPitch, photo.tiltRoll) else null
 )
 
 internal fun ReviewSetRow.toDomain() = ReviewSet(

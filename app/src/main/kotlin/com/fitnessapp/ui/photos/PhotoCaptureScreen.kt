@@ -62,9 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -73,10 +75,13 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.fitnessapp.core.domain.calc.PhotoAlignment
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Photos are 3:4 portrait in both the preview and the saved image, so the overlay lines up. */
 private val resolutionSelector = ResolutionSelector.Builder()
@@ -104,6 +109,19 @@ fun PhotoCaptureScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val ghost = uiState.ghost
     var ghostAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
+
+    var tilt = rememberPhoneTilt()
+    val currentTilt = tilt.value
+    val targetTilt = ghost?.tilt
+    val tiltHint = if (currentTilt != null && targetTilt != null) PhotoAlignment.tiltHint(currentTilt, targetTilt) else null
+    val aligned = currentTilt != null && targetTilt != null && tiltHint == null
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(aligned) {
+        if (aligned) {
+            delay(300L.milliseconds)
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
 
     var camera by remember { mutableStateOf<Camera?>(null) }
     var zoomRange by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
@@ -181,6 +199,26 @@ fun PhotoCaptureScreen(
                         }
                     }
                 )
+
+                if (currentTilt != null && targetTilt != null) {
+                    if (aligned) Box(Modifier.matchParentSize().border(3.dp, AlignedColor))
+                    Text(
+                        text = tiltHint?.text() ?: "角度和上次相同",
+                        color = if (aligned) AlignedColor else Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+
+                    TiltLevel(
+                        current = currentTilt,
+                        target = targetTilt,
+                        aligned = aligned,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),   // 放在右下角
+                    )
+                }
+
                 zoomRange?.takeIf { hasPermission && !zoom.isNaN() }?.let { range ->
                     ZoomButtons(
                         zoom = zoom,
@@ -219,10 +257,11 @@ fun PhotoCaptureScreen(
                     FilledIconButton(
                         onClick = {
                             saving = true
+                            val shotTilt = tilt.value
                             capture(
                                 imageCapture = imageCapture,
                                 context = context,
-                                onSaved = { uri -> viewModel.save(uri, zoom.takeUnless { it.isNaN() } ?: 1f, onDone) },
+                                onSaved = { uri -> viewModel.save(uri, zoom.takeUnless { it.isNaN() } ?: 1f, tilt = shotTilt, onDone) },
                                 onError = {
                                     saving = false
                                     Toast.makeText(context, "拍照失敗，請再試一次", Toast.LENGTH_SHORT).show()

@@ -12,6 +12,7 @@ import com.fitnessapp.core.domain.model.EquipmentSetup
 import com.fitnessapp.core.domain.model.Exercise
 import com.fitnessapp.core.domain.model.MuscleGroup
 import com.fitnessapp.core.domain.model.PausePeriod
+import com.fitnessapp.core.domain.model.PhoneTilt
 import com.fitnessapp.core.domain.model.Program
 import com.fitnessapp.core.domain.model.ProgramDay
 import com.fitnessapp.core.domain.model.ProgramTemplate
@@ -201,7 +202,7 @@ interface PhotoRepository {
     /** Newest first. */
     fun observePhotos(): Flow<List<BodyPhoto>>
 
-    suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float)
+    suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float, tilt: PhoneTilt?)
 
     /** Removes the photo from the app and deletes the image from the gallery. */
     suspend fun delete(photo: BodyPhoto)

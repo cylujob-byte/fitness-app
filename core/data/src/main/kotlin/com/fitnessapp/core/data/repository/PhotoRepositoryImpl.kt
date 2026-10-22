@@ -8,6 +8,7 @@ import com.fitnessapp.core.data.db.BodyPhotoEntity
 import com.fitnessapp.core.data.db.FitnessDatabase
 import com.fitnessapp.core.data.db.toDomain
 import com.fitnessapp.core.domain.model.BodyPhoto
+import com.fitnessapp.core.domain.model.PhoneTilt
 import com.fitnessapp.core.domain.repository.PhotoRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,7 @@ internal class PhotoRepositoryImpl @Inject constructor(
     override fun observePhotos(): Flow<List<BodyPhoto>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
-    override suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float) {
+    override suspend fun add(uri: String, takenAt: Long, sessionId: String?, zoomRatio: Float, tilt: PhoneTilt?) {
         dao.upsert(
             BodyPhotoEntity(
                 id = UUID.randomUUID().toString(),
@@ -39,6 +40,8 @@ internal class PhotoRepositoryImpl @Inject constructor(
                 takenAt = takenAt,
                 sessionId = sessionId,
                 zoomRatio = zoomRatio,
+                tiltPitch = tilt?.pitch,
+                tiltRoll = tilt?.roll,
                 updatedAt = System.currentTimeMillis(),
             )
         )

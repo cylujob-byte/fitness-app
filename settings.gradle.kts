@@ -19,3 +19,4 @@ rootProject.name = "fitness-app"
 include(":app")
 include(":core:domain")
 include(":core:data")
+include(":core:reorder")

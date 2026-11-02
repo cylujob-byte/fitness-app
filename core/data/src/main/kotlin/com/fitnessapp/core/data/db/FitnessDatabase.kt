@@ -46,6 +46,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 8, to = 9),
         // v10: pauses within a workout.
         AutoMigration(from = 9, to = 10),
+        // v11: add sort_order to exercises.
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class FitnessDatabase : RoomDatabase() {
@@ -62,7 +64,7 @@ abstract class FitnessDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "fitness.db"
-        const val VERSION = 10
+        const val VERSION = 11
 
         /**
          * True when the database on disk was written by a newer build than this one. Room has

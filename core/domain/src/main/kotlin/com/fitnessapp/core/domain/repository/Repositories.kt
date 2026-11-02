@@ -26,6 +26,7 @@ interface ExerciseRepository {
     fun observeAll(): Flow<List<Exercise>>
     suspend fun add(name: String, muscleGroup: MuscleGroup, equipment: Equipment): Exercise
     suspend fun delete(id: String)
+    suspend fun rename(id: String, name: String)
 
     /** The exercise's equipment setups, the default one first. */
     fun observeSetups(exerciseId: String): Flow<List<EquipmentSetup>>
@@ -41,6 +42,15 @@ interface ExerciseRepository {
 
     /** Inserts any built-in exercises, and default setups, that aren't in the database yet. */
     suspend fun ensureSeeded()
+
+    /** Exercises removed from the library; their history is kept and they can be restored. */
+    fun observeDeleted(): Flow<List<Exercise>>
+
+    /** Puts a deleted exercise back in the library, with its history. */
+    suspend fun restore(id: String)
+
+    /** Saves the order of one muscle group's exercises as dragged; [ids] are in their new order. */
+    suspend fun reorder(ids: List<String>)
 }
 
 interface WorkoutRepository {

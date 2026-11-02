@@ -21,12 +21,26 @@ class ExerciseLibraryViewModel @Inject constructor(
     val exercises: StateFlow<List<Exercise>> = exerciseRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val deletedExercises: StateFlow<List<Exercise>> = exerciseRepository.observeDeleted()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun add(name: String, muscleGroup: MuscleGroup, equipment: Equipment) {
         viewModelScope.launch { exerciseRepository.add(name, muscleGroup, equipment) }
     }
 
     fun delete(exercise: Exercise) {
-        if (!exercise.isCustom) return
         viewModelScope.launch { exerciseRepository.delete(exercise.id) }
+    }
+
+    fun rename(exercise: Exercise, name: String) {
+        viewModelScope.launch { exerciseRepository.rename(exercise.id, name) }
+    }
+
+    fun reorder(ids: List<String>) {
+        viewModelScope.launch { exerciseRepository.reorder(ids) }
+    }
+
+    fun restore(exercise: Exercise) {
+        viewModelScope.launch { exerciseRepository.restore(exercise.id) }
     }
 }

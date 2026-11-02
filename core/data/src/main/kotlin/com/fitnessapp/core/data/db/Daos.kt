@@ -9,12 +9,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ExerciseDao {
-    @Query("SELECT * FROM exercises WHERE deleted = 0 ORDER BY name")
+    @Query("SELECT * FROM exercises WHERE deleted = 0 ORDER BY sort_order, name")
     fun observeAll(): Flow<List<ExerciseEntity>>
 
     /** Includes deleted rows, so programs and history can still show exercises that were removed later. */
     @Query("SELECT * FROM exercises")
     fun observeAllIncludingDeleted(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises WHERE deleted = 1 ORDER BY name, updated_at DESC")
+    fun observeDeleted(): Flow<List<ExerciseEntity>>
 
     /** Inserts rows whose ID doesn't exist yet; existing rows are left untouched. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -28,6 +31,18 @@ interface ExerciseDao {
 
     @Query("UPDATE exercises SET deleted = 1, updated_at = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE exercises SET name = :name, updated_at = :now WHERE id = :id")
+    suspend fun rename(id: String, name: String, now: Long)
+
+    @Query("UPDATE exercises SET deleted = 0, updated_at = :now WHERE id = :id")
+    suspend fun restore(id: String, now: Long)
+
+    @Query("UPDATE exercises SET sort_order = :sortOrder, updated_at = :now WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Int, now: Long)
+
+    @Query("SELECT COALESCE(MIN(sort_order), 1) FROM exercises WHERE muscle_group = :muscleGroup AND deleted = 0")
+    suspend fun minSortOrder(muscleGroup: String): Int
 }
 
 @Dao

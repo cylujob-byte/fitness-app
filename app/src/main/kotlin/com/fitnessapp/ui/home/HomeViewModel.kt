@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitnessapp.core.domain.calc.Readiness
+import com.fitnessapp.core.domain.calc.TrainingCalendar
 import com.fitnessapp.core.domain.model.BodyWeight
 import com.fitnessapp.core.domain.model.Program
 import com.fitnessapp.core.domain.model.ProgramDay
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -36,7 +39,10 @@ data class HomeUiState(
     val program: Program? = null,
     /** Start time of the last session per program day ID. */
     val lastTrained: Map<String, Long> = emptyMap(),
-    val history: List<SessionSummary> = emptyList(),
+    /** Minutes trained per day, for the calendar's colors. */
+    val minutesByDay: Map<LocalDate, Int> = emptyMap(),
+    /** Finished workouts per day, newest first. */
+    val sessionsByDay: Map<LocalDate, List<SessionSummary>> = emptyMap(),
 )
 
 /** Null [availability] while it's being checked; null [readiness] while it's being read. */
@@ -69,12 +75,16 @@ class HomeViewModel @Inject constructor(
         workoutRepository.observeLastTrainedByDay(),
         workoutRepository.observeSummaries(),
     ) { active, program, lastTrained, summaries ->
+        val finished = summaries.filter { it.endedAt != null }
+        val zone = ZoneId.systemDefault()
+
         HomeUiState(
             loading = false,
             activeSession = active,
             program = program,
             lastTrained = lastTrained,
-            history = summaries.filter { it.endedAt != null },
+            minutesByDay = TrainingCalendar.minutesByDay(finished, zone),
+            sessionsByDay = finished.groupBy { it.startDate(zone) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

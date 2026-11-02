@@ -12,4 +12,11 @@ data class BodyPhoto(
     val sessionTitle: String? = null,
     /** Camera zoom it was taken at, e.g. 0.5 for ultra-wide. */
     val zoomRatio: Float = 1f,
+    /** How the phone was held; null for photos from before this was recorded. */
+    val tilt: PhoneTilt? = null,
+)
+
+data class PhoneTilt(
+    val pitch: Float,
+    val roll: Float,
 )

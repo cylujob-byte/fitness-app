@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.fitnessapp.core.domain.model.BodyPhoto
+import com.fitnessapp.core.domain.model.PhoneTilt
 import com.fitnessapp.core.domain.repository.PhotoRepository
 import com.fitnessapp.ui.navigation.PhotoCaptureRoute
 import com.fitnessapp.ui.navigation.PhotoCompareRoute
@@ -45,9 +46,9 @@ class PhotoCaptureViewModel @Inject constructor(
         .map { PhotoCaptureUiState(loaded = true, ghost = it.firstOrNull()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhotoCaptureUiState())
 
-    fun save(uri: String, zoomRatio: Float, onSaved: () -> Unit) {
+    fun save(uri: String, zoomRatio: Float, tilt: PhoneTilt?, onSaved: () -> Unit) {
         viewModelScope.launch {
-            photoRepository.add(uri, System.currentTimeMillis(), sessionId, zoomRatio)
+            photoRepository.add(uri, System.currentTimeMillis(), sessionId, zoomRatio, tilt)
             onSaved()
         }
     }

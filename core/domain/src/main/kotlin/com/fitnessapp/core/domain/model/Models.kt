@@ -2,6 +2,9 @@ package com.fitnessapp.core.domain.model
 
 import com.fitnessapp.core.domain.calc.ProgressionAdvice
 import com.fitnessapp.core.domain.calc.WorkoutTime
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 enum class MuscleGroup {
     CHEST, BACK, QUADS, HAMSTRINGS, GLUTES, SHOULDERS, BICEPS, TRICEPS, CORE, CALVES,
@@ -107,4 +110,7 @@ data class SessionSummary(
 ) {
     /** How long the finished workout took, pauses left out; null while it's still going. */
     val activeMillis: Long? get() = endedAt?.let { (it - startedAt - pausedMillis).coerceAtLeast(0) }
+
+    /** The day the workout started, as seen in [zoneId]. */
+    fun startDate(zoneId: ZoneId): LocalDate = Instant.ofEpochMilli(startedAt).atZone(zoneId).toLocalDate()
 }

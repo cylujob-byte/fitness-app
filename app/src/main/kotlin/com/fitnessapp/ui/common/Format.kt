@@ -5,6 +5,7 @@ import com.fitnessapp.core.domain.model.MuscleGroup
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -80,3 +81,8 @@ private val shortDateFormatter = DateTimeFormatter.ofPattern("M/d", Locale.TAIWA
 /** "10/8" */
 fun formatShortDate(epochMillis: Long): String =
     shortDateFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+
+private val dateFormatter = DateTimeFormatter.ofPattern("M月d日 (E)", Locale.TAIWAN)
+/** "10月21日 (週三)" */
+fun formatDate(date: LocalDate): String = dateFormatter.format(date)
+

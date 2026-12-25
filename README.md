@@ -7,6 +7,7 @@ It tracks workouts, suggests when to add weight, estimates how ready you are to 
   <img src="docs/screenshots/home.jpg" width="22%" alt="Home" />
   <img src="docs/screenshots/training.jpg" width="22%" alt="Workout" />
   <img src="docs/screenshots/review.jpg" width="22%" alt="Weekly review" />
+  <img src="docs/screenshots/photo.jpg" width="22%" alt="body photo" />
 </p>
 
 ## Features

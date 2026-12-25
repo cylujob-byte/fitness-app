@@ -3,6 +3,13 @@
 A strength-training log for Android that combines **Health Connect** data with **on-device AI**.
 It tracks workouts, suggests when to add weight, estimates how ready you are to train, and writes a weekly review offline with Gemini Nano.
 
+<p align="center">
+  <img src="docs/screenshots/home.png" width="22%" alt="Home" />
+  <img src="docs/screenshots/workout.png" width="22%" alt="Workout" />
+  <img src="docs/screenshots/review.png" width="22%" alt="Weekly review" />
+  <img src="docs/screenshots/photos.png" width="22%" alt="Progress photos" />
+</p>
+
 ## Features
 
 - **Workout logging**: sets, reps and weight, rest timer, pausable workout clock, live training volume
